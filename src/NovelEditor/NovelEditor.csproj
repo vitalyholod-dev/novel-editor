@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>annotations</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>NovelEditor</AssemblyName>
+    <RootNamespace>NovelEditor</RootNamespace>
+    <Version>1.0.0</Version>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <SatelliteResourceLanguages>ru</SatelliteResourceLanguages>
+    <AnalysisLevel>none</AnalysisLevel>
+    <EnableNETAnalyzers>false</EnableNETAnalyzers>
+    <!-- WFAC010: WinForms-анализатор требует убрать DPI из манифеста; приложение WPF, манифест остаётся. -->
+    <NoWarn>WFAC010</NoWarn>
+  </PropertyGroup>
+
+  <!-- UseWindowsForms нужен только для FolderBrowserDialog; его implicit usings
+       конфликтуют с WPF-типами (TextBox/Brush/FontFamily и т.п.), поэтому убираем. -->
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <Using Include="System.IO" />
+  </ItemGroup>
+
+</Project>
+

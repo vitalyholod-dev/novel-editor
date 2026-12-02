@@ -1,0 +1,512 @@
+using System.Text;
+using System.Windows;
+using System.Windows.Media;
+using System.Xml.Linq;
+
+namespace NovelEditor.Core;
+
+/// <summary>
+/// автотест без интерфейса: загрузка/сохранение глав, все три способа хранения и экспорт FB2.
+/// Запуск: NovelEditor.exe --selftest [папка]
+/// </summary>
+public static class SelfTest
+{
+    public static int Run(string? overrideFolder)
+    {
+        try { Console.OutputEncoding = Encoding.UTF8; } catch (Exception) { /* консоль может быть недоступна */ }
+
+        var root = overrideFolder ?? Path.Combine(Path.GetTempPath(), "novel-editor-selftest-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+        Directory.CreateDirectory(root);
+
+        var passed = 0;
+        var failed = 0;
+
+        void Check(string name, bool ok, string? detail = null)
+        {
+            if (ok)
+            {
+                passed++;
+                Console.WriteLine($"  ok   {name}");
+            }
+            else
+            {
+                failed++;
+                Console.WriteLine($"  FAIL {name}{(detail is null ? "" : " — " + detail)}");
+            }
+        }
+
+        static string Names(string folder) =>
+            string.Join(", ", Directory.GetFiles(folder).Select(Path.GetFileName).OrderBy(n => n, StringComparer.OrdinalIgnoreCase));
+
+        static string Bodies(IReadOnlyList<Chapter> chapters) =>
+            string.Join(" | ", chapters.Select(c => $"[{c.Number}] {c.Body.Replace("\n", "\\n")}"));
+
+        static int OffsetOf(string htmlFormat, string field)
+        {
+            var match = System.Text.RegularExpressions.Regex.Match(htmlFormat, field + ":(\\d{8})");
+            return match.Success ? int.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : -1;
+        }
+
+        static string SliceOf(byte[] bytes, int from, int to)
+        {
+            if (from < 0 || to <= from || to > bytes.Length) return string.Empty;
+            return System.Text.Encoding.UTF8.GetString(bytes, from, to - from);
+        }
+
+        Console.WriteLine("NovelEditor self-test, папка: " + root);
+
+        var settingsService = new SettingsService();
+
+        // 1. plain text: файл на главу, канонические имена ch001.txt
+        {
+            var folder = Path.Combine(root, "plain");
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "Глава 001.txt"), "Первая глава.\nВторой абзац.\n");
+            File.WriteAllText(Path.Combine(folder, "Глава 002.txt"), "Вторая глава");
+
+            var book = new BookSettings { TextFormat = TextFormatKind.PlainText, ChapterTitleTemplate = "Глава XXX", TitleFromFirstLine = false };
+            var store = ChapterStoreFactory.Create(folder, settingsService, book);
+            var chapters = store.Load();
+
+            Check("plain: найдены 2 главы", chapters.Count == 2, $"найдено {chapters.Count}");
+            Check("plain: порядок по номеру", chapters.Count == 2 && chapters[0].Number == 1 && chapters[1].Number == 2);
+            Check("plain: текст без изменений", chapters.Count == 2 && chapters[1].Body == "Вторая глава");
+
+            chapters[1].Body = "Вторая глава (исправлено).";
+            store.Save(chapters[1]);
+            var reloaded = store.Load();
+            Check("plain: сохранение", reloaded.Count == 2 && reloaded[1].Body == "Вторая глава (исправлено).");
+            Check("plain: файл главы назван канонически (ch002.txt)",
+                  File.Exists(Path.Combine(folder, "ch002.txt")) && !File.Exists(Path.Combine(folder, "Глава 002.txt")),
+                  Names(folder));
+
+            var created = store.CreateChapter(3);
+            Check("plain: новая глава — ch003.txt",
+                  Path.GetFileName(created.Key) == "ch003.txt" && store.Load().Count == 3,
+                  Path.GetFileName(created.Key));
+
+            var inserted = store.InsertChapter(2);
+            var afterInsert = store.Load();
+            Check("plain: вставка — новая глава занимает ch002.txt",
+                  Path.GetFileName(inserted.Key) == "ch002.txt" && inserted.Number == 2, Names(folder));
+            Check("plain: вставка — нумерация последующих файлов сдвинута",
+                  afterInsert.Count == 4 && afterInsert[1].Number == 2 && afterInsert[2].Number == 3 && afterInsert[3].Number == 4
+                  && File.Exists(Path.Combine(folder, "ch003.txt")) && File.Exists(Path.Combine(folder, "ch004.txt")),
+                  Names(folder));
+            Check("plain: вставка — тексты глав не перепутаны",
+                  afterInsert.Count == 4
+                  && afterInsert[0].Body.StartsWith("Первая глава", StringComparison.Ordinal)
+                  && afterInsert[1].Body.Length == 0
+                  && afterInsert[2].Body == "Вторая глава (исправлено)."
+                  && afterInsert[3].Body.Length == 0,
+                  Bodies(afterInsert));
+
+            store.DeleteChapter(afterInsert[1]);
+            var afterDelete = store.Load();
+            Check("plain: удаление пустой главы — нумерация файлов возвращается",
+                  afterDelete.Count == 3 && afterDelete[1].Number == 2
+                  && afterDelete[1].Body == "Вторая глава (исправлено)."
+                  && File.Exists(Path.Combine(folder, "ch002.txt"))
+                  && !File.Exists(Path.Combine(folder, "ch004.txt")),
+                  Names(folder));
+
+            store.Save(afterDelete[0]);
+            Check("plain: все файлы канонические",
+                  File.Exists(Path.Combine(folder, "ch001.txt")) && !File.Exists(Path.Combine(folder, "Глава 001.txt")),
+                  Names(folder));
+
+            var issues = BookFolderInspector.Inspect(folder, book, settingsService);
+            Check("plain: проверка папки без ошибок", !BookFolderInspector.HasErrors(issues), BookFolderInspector.Summarize(issues));
+        }
+
+        // 2. markdown: несколько файлов, канонические имена ch001.md
+        {
+            var folder = Path.Combine(root, "md-multi");
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "Глава 001.md"), "# Глава 001\nТекст **первой** главы.\n");
+            File.WriteAllText(Path.Combine(folder, "Глава 002.md"), "# Пролог\nТекст *второй* главы.\n");
+
+            var book = new BookSettings { TextFormat = TextFormatKind.Markdown, MarkdownLayout = MarkdownLayoutKind.MultipleFiles, ChapterTitleTemplate = "Глава XXX" };
+            var store = ChapterStoreFactory.Create(folder, settingsService, book);
+            var chapters = store.Load();
+
+            Check("md-multi: 2 главы", chapters.Count == 2, $"найдено {chapters.Count}");
+            Check("md-multi: служебная строка-разделитель отделена от тела",
+                  chapters.Count == 2 && chapters[0].Body == "Текст **первой** главы." && chapters[0].Heading == "Глава 001",
+                  chapters.Count > 0 ? chapters[0].Body : "нет глав");
+            Check("md-multi: собственный заголовок автора остаётся текстом главы",
+                  chapters.Count == 2 && chapters[1].Body == "# Пролог\nТекст *второй* главы." && chapters[1].Heading is null,
+                  chapters.Count > 1 ? chapters[1].Body : "нет второй главы");
+
+            chapters[0].Body = "Текст **первой** главы (исправлено).";
+            store.Save(chapters[0]);
+            var raw = File.ReadAllText(Path.Combine(folder, "ch001.md"));
+            Check("md-multi: в файле главы только её текст (ch001.md)",
+                  raw == "Текст **первой** главы (исправлено).\n", raw);
+
+            var inserted = store.InsertChapter(1);
+            var afterInsert = store.Load();
+            Check("md-multi: вставка — файлы сдвинуты (ch001…ch003.md)",
+                  Path.GetFileName(inserted.Key) == "ch001.md"
+                  && afterInsert.Count == 3 && afterInsert[2].Number == 3
+                  && File.Exists(Path.Combine(folder, "ch002.md")) && File.Exists(Path.Combine(folder, "ch003.md"))
+                  && !File.Exists(Path.Combine(folder, "Глава 002.md")),
+                  Names(folder));
+            Check("md-multi: после вставки тексты своих глав",
+                  afterInsert.Count == 3
+                  && afterInsert[0].Body.Length == 0
+                  && afterInsert[1].Body == "Текст **первой** главы (исправлено)."
+                  && afterInsert[2].Body == "# Пролог\nТекст *второй* главы.",
+                  Bodies(afterInsert));
+
+            store.DeleteChapter(afterInsert[0]);
+            var afterDelete = store.Load();
+            Check("md-multi: удаление пустой главы — имена файлов обратно",
+                  afterDelete.Count == 2 && afterDelete[0].Number == 1
+                  && afterDelete[0].Body == "Текст **первой** главы (исправлено)."
+                  && File.Exists(Path.Combine(folder, "ch001.md")) && File.Exists(Path.Combine(folder, "ch002.md")),
+                  Names(folder));
+
+            var issues = BookFolderInspector.Inspect(folder, book, settingsService);
+            Check("md-multi: проверка папки без ошибок", !BookFolderInspector.HasErrors(issues), BookFolderInspector.Summarize(issues));
+        }
+
+        // 3. markdown: один файл book.md, разделитель главы не зависит от шаблона названия
+        {
+            var folder = Path.Combine(root, "md-single");
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "book.md"), "# Глава 001\nОдна\n# Глава 002\n# Пролог\nДве\n");
+
+            var book = new BookSettings { TextFormat = TextFormatKind.Markdown, MarkdownLayout = MarkdownLayoutKind.SingleFile, ChapterTitleTemplate = "Глава XXX" };
+            var store = ChapterStoreFactory.Create(folder, settingsService, book);
+            var chapters = store.Load();
+
+            Check("md-single: 2 главы", chapters.Count == 2, $"найдено {chapters.Count}");
+            Check("md-single: тела глав (свой заголовок не съеден)",
+                  chapters.Count == 2 && chapters[0].Body.Trim() == "Одна" && chapters[1].Body.Trim() == "# Пролог\nДве",
+                  Bodies(chapters));
+
+            chapters[0].Body = "Одна, исправлено";
+            store.Save(chapters[0]);
+            var reloaded = store.Load();
+            Check("md-single: сохранение без склейки",
+                  reloaded.Count == 2 && reloaded[0].Body.Trim() == "Одна, исправлено" && reloaded[1].Body.Trim() == "# Пролог\nДве",
+                  File.ReadAllText(Path.Combine(folder, ChapterFiles.BookFileName)));
+
+            var inserted = store.InsertChapter(1);
+            var afterInsert = store.Load();
+            var bookRaw = File.ReadAllText(Path.Combine(folder, ChapterFiles.BookFileName));
+            Check("md-single: вставка сдвигает разделители и нумерацию",
+                  inserted.Number == 1 && afterInsert.Count == 3 && afterInsert[0].Body.Length == 0
+                  && afterInsert[1].Body.Trim() == "Одна, исправлено" && afterInsert[2].Number == 3
+                  && bookRaw.Contains("# ch001\n") && bookRaw.Contains("# ch002\n") && bookRaw.Contains("# ch003\n"),
+                  bookRaw);
+
+            store.DeleteChapter(afterInsert[0]);
+            var afterDelete = store.Load();
+            Check("md-single: удаление пустой главы — разделители обратно",
+                  afterDelete.Count == 2 && afterDelete[0].Body.Trim() == "Одна, исправлено"
+                  && !File.ReadAllText(Path.Combine(folder, ChapterFiles.BookFileName)).Contains("# ch003\n"),
+                  File.ReadAllText(Path.Combine(folder, ChapterFiles.BookFileName)));
+
+            var created = store.CreateChapter(3);
+            Check("md-single: новая глава", store.Load().Count == 3);
+            store.DeleteChapter(created);
+            Check("md-single: удаление главы", store.Load().Count == 2);
+
+            var issues = BookFolderInspector.Inspect(folder, book, settingsService);
+            Check("md-single: проверка папки без ошибок", !BookFolderInspector.HasErrors(issues), BookFolderInspector.Summarize(issues));
+        }
+
+        // 4. проверка папки с двумя книгами
+        {
+            var folder = Path.Combine(root, "mixed");
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "Глава 001.txt"), "текст");
+            File.WriteAllText(Path.Combine(folder, "book.md"), "# Глава 001\nтекст");
+
+            var book = new BookSettings { TextFormat = TextFormatKind.PlainText };
+            var issues = BookFolderInspector.Inspect(folder, book, settingsService);
+            Check("mixed: смешанные форматы отклонены", BookFolderInspector.HasErrors(issues), BookFolderInspector.Summarize(issues));
+        }
+
+        // 4.1 миграция старых имён файлов к каноническим
+        {
+            var folder = Path.Combine(root, "migrate");
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "Глава 001.md"), "# Глава 001\n# Пролог\nГлавная героиня\n");
+
+            var book = new BookSettings
+            {
+                TextFormat = TextFormatKind.Markdown,
+                MarkdownLayout = MarkdownLayoutKind.SingleFile,
+                ChapterTitleTemplate = "Глава XXX",
+                TitleFromFirstLine = false
+            };
+
+            var outcome = BookMigrator.EnsureCanonical(folder, settingsService, book);
+            Check("миграция: папка приведена к book.md", outcome.Changed && outcome.Problem is null, outcome.Problem ?? outcome.Message ?? "");
+
+            var bookRaw = File.Exists(Path.Combine(folder, ChapterFiles.BookFileName))
+                ? File.ReadAllText(Path.Combine(folder, ChapterFiles.BookFileName))
+                : "файла book.md нет";
+            Check("миграция: текст главы сохранён, разделитель канонический",
+                  bookRaw == "# ch001\n# Пролог\nГлавная героиня\n", bookRaw);
+            Check("миграция: старый файл убран из папки книги",
+                  !File.Exists(Path.Combine(folder, "Глава 001.md")), Names(folder));
+            Check("миграция: старый файл лежит в корзине",
+                  Directory.Exists(settingsService.TrashDirectory(folder))
+                  && Directory.GetFiles(settingsService.TrashDirectory(folder)).Any(f => Path.GetFileName(f).Contains("Глава 001.md", StringComparison.OrdinalIgnoreCase)),
+                  Names(folder));
+
+            var again = BookMigrator.EnsureCanonical(folder, settingsService, book);
+            Check("миграция: повторный запуск ничего не меняет", !again.Changed && again.Problem is null, again.Message ?? again.Problem ?? "");
+
+            var chapters = ChapterStoreFactory.Create(folder, settingsService, book).Load();
+            Check("миграция: сохранённый текст виден в редакторе",
+                  chapters.Count == 1 && chapters[0].Body == "# Пролог\nГлавная героиня",
+                  chapters.Count == 1 ? chapters[0].Body : "глав не найдено");
+
+            var plainFolder = Path.Combine(root, "migrate-plain");
+            Directory.CreateDirectory(plainFolder);
+            File.WriteAllText(Path.Combine(plainFolder, "Глава 001.txt"), "Текст главы.");
+            File.WriteAllText(Path.Combine(plainFolder, "Глава 002.txt"), "Продолжение.");
+
+            var plainBook = new BookSettings { TextFormat = TextFormatKind.PlainText, ChapterTitleTemplate = "Глава XXX" };
+            var plainOutcome = BookMigrator.EnsureCanonical(plainFolder, settingsService, plainBook);
+            Check("миграция plain: файлы переименованы в ch001.txt / ch002.txt",
+                  plainOutcome.Changed
+                  && File.Exists(Path.Combine(plainFolder, "ch001.txt"))
+                  && File.Exists(Path.Combine(plainFolder, "ch002.txt"))
+                  && !File.Exists(Path.Combine(plainFolder, "Глава 001.txt")),
+                  Names(plainFolder));
+            Check("миграция plain: содержимое файлов не изменилось",
+                  File.ReadAllText(Path.Combine(plainFolder, "ch001.txt")) == "Текст главы.\n"
+                  && File.ReadAllText(Path.Combine(plainFolder, "ch002.txt")) == "Продолжение.\n",
+                  Names(plainFolder));
+            Check("миграция plain: повторный запуск ничего не меняет",
+                  !BookMigrator.EnsureCanonical(plainFolder, settingsService, plainBook).Changed);
+
+            var conflict = Path.Combine(root, "migrate-conflict");
+            Directory.CreateDirectory(conflict);
+            File.WriteAllText(Path.Combine(conflict, "Глава 001.txt"), "текст");
+            File.WriteAllText(Path.Combine(conflict, "book.md"), "# ch001\nтекст");
+
+            var conflictOutcome = BookMigrator.EnsureCanonical(conflict, settingsService, plainBook);
+            Check("миграция: две книги в одной папке не перепутываются",
+                  !conflictOutcome.Changed && conflictOutcome.Problem is not null
+                  && File.Exists(Path.Combine(conflict, "Глава 001.txt")) && File.Exists(Path.Combine(conflict, "book.md")),
+                  conflictOutcome.Message ?? conflictOutcome.Problem ?? "");
+        }
+
+        // 4.2 шаблон названия главы и «брать название из первой строки» — только для экспорта
+        {
+            var folder = Path.Combine(root, "template-export-only");
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "ch001.txt"), "Пролог. Начало истории.\n");
+
+            var book = new BookSettings
+            {
+                TextFormat = TextFormatKind.PlainText,
+                ChapterTitleTemplate = "Раздел {n}",
+                TitleFromFirstLine = true
+            };
+
+            var store = ChapterStoreFactory.Create(folder, settingsService, book);
+            var chapters = store.Load();
+            if (chapters.Count == 1)
+            {
+                chapters[0].Body = "Пролог. Начало истории.\nВторой абзац.";
+                store.Save(chapters[0]);
+            }
+
+            var raw = File.Exists(Path.Combine(folder, "ch001.txt")) ? File.ReadAllText(Path.Combine(folder, "ch001.txt")) : Names(folder);
+            Check("шаблон: на файлы главы шаблон не влияет", raw == "Пролог. Начало истории.\nВторой абзац.\n", raw);
+            Check("шаблон: в папке книги только канонические файлы", Names(folder) == "ch001.txt", Names(folder));
+
+            var template = new ChapterTemplate(book.ChapterTitleTemplate);
+            var fromFirstLine = chapters.Count == 1 ? chapters[0].ResolveTitle(template, true) : "";
+            var fromTemplate = chapters.Count == 1 ? chapters[0].ResolveTitle(template, false) : "";
+            Check("шаблон: название главы используется только списком и экспортом",
+                  fromFirstLine == "Пролог. Начало истории." && fromTemplate == "Раздел 001",
+                  $"{fromFirstLine} / {fromTemplate}");
+
+            var fb2 = Path.Combine(root, "template-export-only.fb2");
+            Fb2Exporter.Export(fb2, chapters, new BookSettings
+            {
+                TextFormat = TextFormatKind.PlainText,
+                ChapterTitleTemplate = "Глава XXX",
+                TitleFromFirstLine = false,
+                ExportAuthor = "Автор Тестовый",
+                ExportTitle = "Книга про шаблон"
+            }, new AppSettings());
+
+            var fb2Xml = File.ReadAllText(fb2);
+            Check("шаблон: в FB2 заголовок главы взят из шаблона", fb2Xml.Contains("Глава 001"), $"{fb2Xml.Length} байт");
+        }
+
+        // 5. экспорт FB2
+        {
+            var chapters = new List<Chapter>
+            {
+                new(1, "Первый абзац.\nВторой абзац с **жирным** и *курсивом*.", "a.txt", "Глава 001"),
+                new(2, "## Внутренний заголовок\nТекст второй главы.", "b.txt", "Глава 002")
+            };
+
+            var book = new BookSettings
+            {
+                TextFormat = TextFormatKind.Markdown,
+                ChapterTitleTemplate = "Глава XXX",
+                ExportAuthor = "Автор Тестовый",
+                ExportTitle = "Тестовая книга",
+                ExportGenre = "roman",
+                ExportAnnotation = "Краткое описание книги."
+            };
+
+            var app = new AppSettings();
+            var path = Path.Combine(root, "export.fb2");
+            Fb2Exporter.Export(path, chapters, book, app);
+
+            var doc = XDocument.Load(path);
+            var xml = doc.ToString();
+
+            Check("fb2: файл создан", File.Exists(path));
+            Check("fb2: корректный XML", doc.Root?.Name.LocalName == "FictionBook", doc.Root?.Name.ToString());
+            Check("fb2: автор и название", xml.Contains("Автор Тестовый") && xml.Contains("Тестовая книга"));
+            Check("fb2: 2 секции", doc.Descendants().Count(e => e.Name.LocalName == "section") >= 2);
+            Check("fb2: strong/emphasis", xml.Contains("<strong>жирным</strong>") && xml.Contains("<emphasis>курсивом</emphasis>"));
+            Check("fb2: заголовки внутри главы", xml.Contains("Внутренний заголовок"));
+        }
+
+        // 6. разбивка на страницы
+        {
+            var longText = string.Join("\n", Enumerable.Repeat("Предложение, которое довольно длинное и переносится на несколько строк при узкой колонке. ", 8));
+            var result = PageBreaker.Break(longText, new FontFamily("Segoe UI"), 17, 40, 1.45, 300, 500, 1.0);
+            Check("pages: больше одной страницы", result.Pages.Count > 1, $"страниц {result.Pages.Count}, строк на странице {result.LinesPerPage}");
+
+            var rebuilt = string.Concat(result.Pages.Select(p => longText.Substring(p.Start, p.Length)));
+            var normalized = TextNewline.Normalize(longText);
+            Check("pages: срезы покрывают весь текст", rebuilt.Replace("\n", "") == normalized.Replace("\n", ""));
+        }
+
+        // 7. сессия книги: глава, страница, курсор, прокрутка
+        {
+            var session = new BookSession();
+            session.Remember(1, 15, 0, 0.0);
+            session.Remember(3, 120, 2, 640.5);
+
+            Check("сессия: помнены две главы и активная",
+                  session.Positions.Count == 2 && session.ActiveChapterNumber == 3,
+                  $"{session.Positions.Count} позиций, активная {session.ActiveChapterNumber}");
+            Check("сессия: позиции упорядочены по номеру главы",
+                  session.Positions[0].ChapterNumber == 1 && session.Positions[1].ChapterNumber == 3);
+
+            session.ShiftFrom(2, +1);
+            Check("сессия: вставка главы сдвигает позиции",
+                  session.For(4)?.CaretOffset == 120 && session.For(4)?.PageIndex == 2 && session.ActiveChapterNumber == 4
+                  && session.For(1)?.CaretOffset == 15,
+                  string.Join(", ", session.Positions.Select(p => p.ChapterNumber)));
+
+            session.DropChapter(1);
+            session.ShiftFrom(2, -1);
+            Check("сессия: удаление главы убирает её позицию и сдвигает остальные",
+                  session.For(1) is null && session.For(3)?.PageIndex == 2 && session.For(3)?.ScrollOffset == 640.5
+                  && session.ActiveChapterNumber == 3,
+                  string.Join(", ", session.Positions.Select(p => p.ChapterNumber)));
+
+            var folder = Path.Combine(root, "session");
+            Directory.CreateDirectory(folder);
+            settingsService.SaveSession(folder, session);
+            var loaded = settingsService.LoadSession(folder);
+
+            Check("сессия: сохранение и чтение файла .novel-editor\\session.json",
+                  loaded.ActiveChapterNumber == 3 && loaded.Positions.Count == 1
+                  && loaded.For(3)?.CaretOffset == 120 && loaded.For(3)?.PageIndex == 2 && loaded.For(3)?.ScrollOffset == 640.5,
+                  File.Exists(settingsService.SessionPath(folder)) ? "session.json есть" : "session.json нет");
+
+            Check("сессия: пустая папка не ломает чтение",
+                  settingsService.LoadSession(Path.Combine(root, "нет-такой-папки")).Positions.Count == 0);
+        }
+
+        // 8. копирование в буфер обмена как HTML (markdown-книга)
+        {
+            var html = HtmlClipboard.ToHtml("# Пролог\nГлавная **героиня** и *курсив* & <символы>.\n\n## Дальше\nТекст.");
+            Check("html: абзацы, заголовки, **жирный** и *курсив*",
+                  html == "<h1>Пролог</h1><p>Главная <strong>героиня</strong> и <em>курсив</em> &amp; &lt;символы&gt;.</p><h2>Дальше</h2><p>Текст.</p>",
+                  html);
+
+            var wrapped = HtmlClipboard.WrapFragment("<p>Текст</p>");
+            var bytes = Encoding.UTF8.GetBytes(wrapped);
+            int startHtml = OffsetOf(wrapped, "StartHTML");
+            int startFragment = OffsetOf(wrapped, "StartFragment");
+            int endFragment = OffsetOf(wrapped, "EndFragment");
+            int endHtml = OffsetOf(wrapped, "EndHTML");
+
+            Check("html: формат CF_HTML и границы фрагмента",
+                  wrapped.StartsWith("Version:0.9\r\n", StringComparison.Ordinal)
+                  && startHtml > 0 && startFragment > startHtml && endFragment > startFragment && endHtml == bytes.Length,
+                  $"{startHtml}/{startFragment}/{endFragment}/{endHtml} из {bytes.Length}");
+            Check("html: фрагмент вырезается по смещениям без потерь",
+                  SliceOf(bytes, startFragment, endFragment) == "<p>Текст</p>",
+                  SliceOf(bytes, startFragment, endFragment));
+
+            var data = HtmlClipboard.BuildDataObject("Глава с **жирным** словом.");
+            var clipboardHtml = data.GetData(DataFormats.Html) as string;
+            var clipboardText = data.GetData(DataFormats.UnicodeText) as string;
+
+            Check("html: в буфер кладутся и HTML, и обычный текст",
+                  clipboardHtml is not null && clipboardHtml.Contains("<strong>жирным</strong>")
+                  && clipboardHtml.StartsWith("Version:0.9", StringComparison.Ordinal)
+                  && clipboardText == "Глава с **жирным** словом.",
+                  clipboardHtml ?? "HTML не построен");
+
+            var cyrillic = HtmlClipboard.WrapFragment("<p>Текст на русском: букв много</p>");
+            var cyrillicBytes = Encoding.UTF8.GetBytes(cyrillic);
+            Check("html: смещения посчитаны в байтах UTF-8",
+                  OffsetOf(cyrillic, "EndFragment") < cyrillicBytes.Length
+                  && SliceOf(cyrillicBytes, OffsetOf(cyrillic, "StartFragment"), OffsetOf(cyrillic, "EndFragment"))
+                     == "<p>Текст на русском: букв много</p>",
+                  $"{cyrillicBytes.Length} байт");
+        }
+
+        // 9. фон и границы настроек
+        {
+            Check("фон: проверка записи цвета",
+                  Backdrop.LooksLikeColor("#FBFAF6") && Backdrop.LooksLikeColor("#abc")
+                  && !Backdrop.LooksLikeColor("FBFAF6") && !Backdrop.LooksLikeColor("#GGGGGG"));
+
+            var dark = Backdrop.Darken(Color.FromRgb(0xFB, 0xFA, 0xF6), 0.5);
+            Check("фон: затемнение темнее и того же оттенка",
+                  dark.R < 0xFB && dark.G < 0xFA && dark.B < 0xF6 && dark.A == 255,
+                  $"#{dark.R:X2}{dark.G:X2}{dark.B:X2}");
+
+            var art = Backdrop.CreateDefaultArt(Color.FromRgb(0xFB, 0xFA, 0xF6));
+            var layers = (art.Drawing as DrawingGroup)?.Children.Count ?? 0;
+            Check("фон: рисунок по умолчанию собран", layers >= 4, $"слоёв рисунка: {layers}");
+
+            var guarded = new AppSettings
+            {
+                EditorHeightPercent = 4.0,
+                BackgroundColor = "не цвет",
+                BackgroundImageOpacity = -3,
+                AutoSaveDelaySeconds = 0
+            };
+            guarded.Normalize();
+            Check("настройки: значения приведены к разумным границам",
+                  guarded.EditorHeightPercent <= 1.0 && guarded.BackgroundColor == "#FBFAF6"
+                  && guarded.BackgroundImageOpacity >= 0.05 && guarded.AutoSaveDelaySeconds >= 1,
+                  $"высота {guarded.EditorHeightPercent}, фон {guarded.BackgroundColor}, " +
+                  $"прозрачность {guarded.BackgroundImageOpacity}, пауза {guarded.AutoSaveDelaySeconds}");
+        }
+
+        Console.WriteLine($"Итого: {passed} ok, {failed} failed");
+
+        if (overrideFolder is null)
+        {
+            // папку создал сам тест — убираем её за собой; с явной папкой результаты оставляем
+            try { Directory.Delete(root, true); } catch (Exception) { /* не критично */ }
+        }
+
+        return failed == 0 ? 0 : 1;
+    }
+}
