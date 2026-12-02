@@ -86,13 +86,5 @@ public static class ChapterTextTools
         return count;
     }
 
-    public static string FormatWords(int words)
-    {
-        int last2 = words % 100;
-        int last1 = words % 10;
-        if (last2 >= 11 && last2 <= 14) return "слов";
-        if (last1 == 1) return "слово";
-        if (last1 >= 2 && last1 <= 4) return "слова";
-        return "слов";
-    }
+
 }

@@ -12,7 +12,7 @@
     <RootNamespace>NovelEditor</RootNamespace>
     <Version>1.0.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <SatelliteResourceLanguages>ru</SatelliteResourceLanguages>
+    <!-- Спутниковые сборки не ограничиваем: язык интерфейса выбирается во время работы. -->
     <AnalysisLevel>none</AnalysisLevel>
     <EnableNETAnalyzers>false</EnableNETAnalyzers>
     <!-- WFAC010: WinForms-анализатор требует убрать DPI из манифеста; приложение WPF, манифест остаётся. -->

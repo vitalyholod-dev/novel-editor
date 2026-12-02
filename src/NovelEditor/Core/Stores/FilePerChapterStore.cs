@@ -58,7 +58,7 @@ public abstract class FilePerChapterStore : ChapterStoreBase
     public override Chapter CreateChapter(int number)
     {
         var path = ChapterPath(number);
-        if (File.Exists(path)) throw new IOException($"Файл уже существует: {Path.GetFileName(path)}");
+        if (File.Exists(path)) throw new IOException(Loc.T("Store.FileExists", Path.GetFileName(path)));
 
         AtomicFile.Write(path, TextNewline.Apply(ComposeFile(new Chapter(number, string.Empty, path, null)), TextNewline.Lf), Backups);
         return new Chapter(number, string.Empty, path, null);
@@ -75,7 +75,7 @@ public abstract class FilePerChapterStore : ChapterStoreBase
         {
             var target = ChapterPath(chapter.Number + 1);
             if (File.Exists(target))
-                throw new IOException($"Не удалось сдвинуть нумерацию: {Path.GetFileName(target)} уже существует");
+                throw new IOException(Loc.T("Store.CannotShift", Path.GetFileName(target)));
 
             chapter.Number += 1;
             AtomicFile.Rename(chapter.Key, target);

@@ -45,9 +45,11 @@ public partial class SettingsWindow : Window
 
         BuildGenreList();
         BuildFontList();
+        BuildLanguageCombo();
 
         FillGlobalFields();
         FillBookFields();
+        UpdateTemplateHelp();
         BuildHotkeyRows();
 
         _initialized = true;
@@ -127,7 +129,7 @@ public partial class SettingsWindow : Window
 
         if (match is null && !string.IsNullOrWhiteSpace(code))
         {
-            match = new GenreOption(code, code + " (свой код)");
+            match = new GenreOption(code, Loc.T("Export.CustomGenre", code));
             var extended = new List<GenreOption>(options) { match };
             GenreCombo.ItemsSource = extended;
         }
@@ -157,7 +159,7 @@ public partial class SettingsWindow : Window
                 MinWidth = 30,
                 Height = 24,
                 Content = "⌨",
-                ToolTip = "Назначить клавишу"
+                ToolTip = Loc.T("Settings.HotkeyAssignTooltip")
             };
             DockPanel.SetDock(capture, Dock.Right);
 
@@ -188,13 +190,13 @@ public partial class SettingsWindow : Window
         _captureTarget = box;
         _capturing = true;
         CaptureCheck.IsChecked = true;
-        HotkeyHint.Text = $"Нажмите комбинацию для «{HotkeyMap.Label(action)}»…";
+        HotkeyHint.Text = Loc.T("Settings.HotkeyPressFor", HotkeyMap.Label(action));
     }
 
     private void OnCaptureToggled(object sender, RoutedEventArgs e)
     {
         _capturing = CaptureCheck.IsChecked == true;
-        HotkeyHint.Text = _capturing ? "Нажмите комбинацию клавиш." : string.Empty;
+        HotkeyHint.Text = _capturing ? Loc.T("Settings.HotkeyPress") : string.Empty;
     }
 
     private void OnKeyDownCapture(object sender, KeyEventArgs e)
@@ -220,7 +222,7 @@ public partial class SettingsWindow : Window
         var gesture = new Gesture(Keyboard.Modifiers, key);
         if (!Gesture.TryParse(gesture.Format(), out var parsed))
         {
-            HotkeyHint.Text = "Такая комбинация не подходит: используйте Ctrl, Alt или функциональную клавишу.";
+            HotkeyHint.Text = Loc.T("Settings.HotkeyBadCombo");
             return;
         }
 
@@ -233,7 +235,7 @@ public partial class SettingsWindow : Window
 
         _settings.Hotkeys[name] = parsed.Format();
         _captureTarget.Text = parsed.Format();
-        HotkeyHint.Text = $"«{HotkeyMap.Label(_captureAction)}» = {parsed.Format()}";
+        HotkeyHint.Text = Loc.T("Settings.HotkeyAssigned", HotkeyMap.Label(_captureAction), parsed.Format());
     }
 
     // ------------------------------------------------------------------ события
@@ -242,7 +244,7 @@ public partial class SettingsWindow : Window
     {
         using var dialog = new System.Windows.Forms.FolderBrowserDialog
         {
-            Description = "Папка одной книги",
+            Description = Loc.T("Settings.FolderBrowserDescription"),
             ShowNewFolderButton = true,
             UseDescriptionForTitle = true
         };
@@ -292,15 +294,65 @@ public partial class SettingsWindow : Window
 
         _book.ChapterTitleTemplate = TemplateBox.Text;
         var template = new ChapterTemplate(TemplateBox.Text);
-        TemplateHelp.Text = ChapterTemplate.IsValid(TemplateBox.Text)
-            ? $"Пример: «{template.Render(1)}», «{template.Render(42)}», «{template.Render(301)}». Имена файлов глав от шаблона не зависят (ch001, ch002, book.md): шаблон нужен только для списка глав и для экспорта в FB2."
-            : "Нужен токен номера: XXX (или {n}). Он используется только при экспорте в FB2 — на файлы главы и на её текст он не влияет.";
-
+        UpdateTemplateHelp();
         RunInspector();
     }
 
-    private void OnInspectorRefresh(object sender, RoutedEventArgs e)
+    private void BuildLanguageCombo()
     {
+        LanguageCombo.Items.Clear();
+        foreach (var language in Loc.Languages)
+        {
+            LanguageCombo.Items.Add(new ComboBoxItem { Content = Loc.NativeName(language), Tag = language });
+        }
+
+        var current = Loc.FromCode(_settings.Language);
+        foreach (var item in LanguageCombo.Items.OfType<ComboBoxItem>())
+        {
+            if ((AppLanguage)item.Tag == current)
+            {
+                LanguageCombo.SelectedItem = item;
+                return;
+            }
+        }
+
+        if (LanguageCombo.Items.Count > 0) LanguageCombo.SelectedIndex = 0;
+    }
+
+    private void OnLanguageChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_initialized) return;
+        if (LanguageCombo.SelectedItem is not ComboBoxItem item) return;
+
+        var language = (AppLanguage)item.Tag;
+        Loc.SetLanguage(language);
+        _settings.Language = Loc.Code(language);
+        _book.ChapterTitleTemplate = Loc.LocalizeChapterTemplate(_book.ChapterTitleTemplate);
+        TemplateBox.Text = _book.ChapterTitleTemplate;
+        RefreshLocalizedTexts();
+    }
+
+    /// <summary>Надписи окна перечитываются из таблицы нового языка.</summary>
+    private void RefreshLocalizedTexts()
+    {
+        BuildGenreList();
+        SelectGenre(_book.ExportGenre);
+        HotkeyPanel.Children.Clear();
+        BuildHotkeyRows();
+        UpdateBackgroundImageLabel();
+        UpdateTemplateHelp();
+        RunInspector();
+    }
+
+    private void UpdateTemplateHelp()
+    {
+        var template = new ChapterTemplate(TemplateBox.Text);
+        TemplateHelp.Text = ChapterTemplate.IsValid(TemplateBox.Text)
+            ? Loc.T("Settings.TemplateHelpValid", template.Render(1), template.Render(42), template.Render(301))
+            : Loc.T("Settings.TemplateNeedsToken");
+    }
+
+    private void OnInspectorRefresh(object sender, RoutedEventArgs e)    {
         if (!_initialized) return;
 
         _book.MarkdownLayout = LayoutCombo.SelectedIndex == 0 ? MarkdownLayoutKind.SingleFile : MarkdownLayoutKind.MultipleFiles;
@@ -349,13 +401,13 @@ public partial class SettingsWindow : Window
     {
         if (Backdrop.IsEmpty(_backgroundImage))
         {
-            BackgroundImageText.Text = "без картинки";
+            BackgroundImageText.Text = Loc.T("Settings.BackgroundNone");
             return;
         }
 
         if (Backdrop.IsDefaultToken(_backgroundImage))
         {
-            BackgroundImageText.Text = "заросли бамбука — рисунок по умолчанию";
+            BackgroundImageText.Text = Loc.T("Settings.BackgroundDefault");
             return;
         }
 
@@ -366,8 +418,8 @@ public partial class SettingsWindow : Window
     {
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
-            Title = "Картинка в фон",
-            Filter = "Изображения|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.webp|Все файлы|*.*",
+            Title = Loc.T("Settings.ImageDialogTitle"),
+            Filter = Loc.T("Settings.ImageFilter"),
             CheckFileExists = true,
         };
 
@@ -394,7 +446,7 @@ public partial class SettingsWindow : Window
         _settings.Hotkeys = HotkeyMap.Defaults();
         HotkeyPanel.Children.Clear();
         BuildHotkeyRows();
-        HotkeyHint.Text = "Горячие клавиши сброшены к значениям по умолчанию.";
+        HotkeyHint.Text = Loc.T("Settings.HotkeysResetDone");
     }
 
     private void RunInspector()
@@ -402,17 +454,17 @@ public partial class SettingsWindow : Window
         if (_book.TextFormat == TextFormatKind.PlainText)
         {
             MarkersNote.Text = _book.AllowMarkersInPlainText
-                ? "Ctrl+B и Ctrl+I в plain text вставляют маркеры ** и * — они видны как форматирование и попадают в файл."
-                : "Ctrl+B и Ctrl+I только выделяют текст в редакторе (в файл ничего не пишется).";
+                ? Loc.T("Settings.MarkersPlainOn")
+                : Loc.T("Settings.MarkersPlainOff");
         }
         else
         {
             string layout = _book.MarkdownLayout == MarkdownLayoutKind.SingleFile
-                ? "Один файл book.md: главы разделены строками «# ch001», «# ch002»."
-                : "Отдельный файл на главу: ch001.md, ch002.md — без служебных заголовков.";
+                ? Loc.T("Settings.LayoutSingleNote")
+                : Loc.T("Settings.LayoutMultiNote");
 
-            MarkersNote.Text = "Markdown: **жирный**, *курсив*, строки «# Заголовок» внутри главы. " + layout +
-                               " Твои заголовки с # остаются текстом главы.";
+            MarkersNote.Text = Loc.T("Settings.MarkdownNoteStart") + layout +
+                               Loc.T("Settings.MarkdownNoteEnd");
         }
 
         var issues = BookFolderInspector.Inspect(_folder, _book, _service);
@@ -450,7 +502,7 @@ public partial class SettingsWindow : Window
         var issues = BookFolderInspector.Inspect(_folder, _book, _service);
         if (BookFolderInspector.HasErrors(issues))
         {
-            ValidationText.Text = "Папка не подходит: " + issues.First(i => i.Severity == IssueSeverity.Error).Message;
+            ValidationText.Text = Loc.T("Settings.FolderUnsuitable", issues.First(i => i.Severity == IssueSeverity.Error).Message);
             InspectorText.Text = BookFolderInspector.Summarize(issues);
             InspectorText.Foreground = BrushFor(issues);
             return;
@@ -466,18 +518,18 @@ public partial class SettingsWindow : Window
     {
         problem = string.Empty;
 
-        if (_folder.Length == 0) { problem = "Выберите папку книги."; return false; }
-        if (!Directory.Exists(_folder)) { problem = "Папка не существует."; return false; }
+        if (_folder.Length == 0) { problem = Loc.T("Settings.NeedFolder"); return false; }
+        if (!Directory.Exists(_folder)) { problem = Loc.T("Settings.FolderMissing"); return false; }
 
-        if (!TryNumber(SizeBox.Text, 8, 72, out var fontSize)) { problem = "Размер шрифта: число 8–72."; return false; }
-        if (!TryNumber(IndentBox.Text, 0, 20, out var indent)) { problem = "Отступ абзаца: число 0–20."; return false; }
-        if (!TryNumber(SpacingBox.Text, 1.0, 3.0, out var spacing)) { problem = "Межстрочный интервал: число 1–3."; return false; }
-        if (!TryNumber(AutoSaveDelayBox.Text, 1, 120, out var delay)) { problem = "Пауза автосохранения: число 1–120 секунд."; return false; }
-        if (!Backdrop.LooksLikeColor(BackgroundBox.Text)) { problem = "Цвет фона: формат #RRGGBB."; return false; }
-        if (!Backdrop.LooksLikeColor(TextColorBox.Text)) { problem = "Цвет текста: формат #RRGGBB."; return false; }
+        if (!TryNumber(SizeBox.Text, 8, 72, out var fontSize)) { problem = Loc.T("Settings.NeedFontSize"); return false; }
+        if (!TryNumber(IndentBox.Text, 0, 20, out var indent)) { problem = Loc.T("Settings.NeedIndent"); return false; }
+        if (!TryNumber(SpacingBox.Text, 1.0, 3.0, out var spacing)) { problem = Loc.T("Settings.NeedSpacing"); return false; }
+        if (!TryNumber(AutoSaveDelayBox.Text, 1, 120, out var delay)) { problem = Loc.T("Settings.NeedAutosaveDelay"); return false; }
+        if (!Backdrop.LooksLikeColor(BackgroundBox.Text)) { problem = Loc.T("Settings.NeedBackgroundColor"); return false; }
+        if (!Backdrop.LooksLikeColor(TextColorBox.Text)) { problem = Loc.T("Settings.NeedTextColor"); return false; }
         if (!Backdrop.IsEmpty(_backgroundImage) && !Backdrop.IsDefaultToken(_backgroundImage) && !File.Exists(_backgroundImage))
         {
-            problem = "Картинка фона не найдена: " + _backgroundImage;
+            problem = Loc.T("Settings.ImageMissing", _backgroundImage);
             return false;
         }
 

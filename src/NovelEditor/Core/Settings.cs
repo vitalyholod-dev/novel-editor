@@ -9,6 +9,9 @@ public sealed class AppSettings
     public string WorkingFolder { get; set; } = string.Empty;
     public List<string> RecentFolders { get; set; } = new();
 
+    /// <summary>Язык интерфейса: «en» (по умолчанию), «uk» или «ru».</summary>
+    public string Language { get; set; } = Loc.DefaultLanguageCode;
+
     // Внешний вид редактора
     public string FontFamily { get; set; } = "Georgia";
     public double FontSize { get; set; } = 17;
@@ -44,6 +47,7 @@ public sealed class AppSettings
 
     public void Normalize()
     {
+        Language = Loc.Code(Loc.FromCode(Language));
         FontFamily = string.IsNullOrWhiteSpace(FontFamily) ? "Georgia" : FontFamily.Trim();
         FontSize = Math.Clamp(FontSize, 8, 72);
         ParagraphIndentChars = Math.Clamp(ParagraphIndentChars, 0, 20);

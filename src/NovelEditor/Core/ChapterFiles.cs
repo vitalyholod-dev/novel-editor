@@ -23,6 +23,31 @@ public static class ChapterFiles
 
     private static readonly Regex DigitsOnlyPattern = new(@"^\d{1,9}$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
+    // Старые имена глав («Глава 001», «Chapter 001», «Розділ 001») распознаются при любом языке интерфейса.
+    private static AppLanguage _defaultsLanguage;
+    private static ChapterTemplate[]? _defaultTemplates;
+
+    private static ChapterTemplate[] DefaultTemplates()
+    {
+        if (_defaultTemplates is null || _defaultsLanguage != Loc.Language)
+        {
+            _defaultsLanguage = Loc.Language;
+            _defaultTemplates = Loc.DefaultChapterTemplates().Select(t => new ChapterTemplate(t)).ToArray();
+        }
+
+        return _defaultTemplates;
+    }
+
+    private static bool MatchesDefaultTemplate(string nameWithoutExtension)
+    {
+        foreach (var template in DefaultTemplates())
+        {
+            if (template.Matches(nameWithoutExtension)) return true;
+        }
+
+        return false;
+    }
+
     /// <summary>Каноническое имя главы без расширения: ch001.</summary>
     public static string ChapterBase(int number) =>
         ChapterPrefix + Math.Max(1, number).ToString("D" + MinDigits, CultureInfo.InvariantCulture);
@@ -51,7 +76,7 @@ public static class ChapterFiles
     public static bool LooksLikeChapter(string nameWithoutExtension, ChapterTemplate template)
     {
         if (string.IsNullOrEmpty(nameWithoutExtension)) return false;
-        return IsCanonical(nameWithoutExtension) || template.Matches(nameWithoutExtension) || DigitsOnlyPattern.IsMatch(nameWithoutExtension);
+        return IsCanonical(nameWithoutExtension) || template.Matches(nameWithoutExtension) || MatchesDefaultTemplate(nameWithoutExtension) || DigitsOnlyPattern.IsMatch(nameWithoutExtension);
     }
 
     /// <summary>Номер главы из имени файла (канонического, старого или «просто цифра»).</summary>
@@ -63,6 +88,11 @@ public static class ChapterFiles
         if (TryCanonicalNumber(nameWithoutExtension, out number)) return true;
 
         if (template.Matches(nameWithoutExtension) && template.TryParseNumber(nameWithoutExtension, out number)) return true;
+
+        foreach (var known in DefaultTemplates())
+        {
+            if (known.Matches(nameWithoutExtension) && known.TryParseNumber(nameWithoutExtension, out number)) return true;
+        }
 
         if (DigitsOnlyPattern.IsMatch(nameWithoutExtension) &&
             int.TryParse(nameWithoutExtension, NumberStyles.Integer, CultureInfo.InvariantCulture, out number))
@@ -79,6 +109,6 @@ public static class ChapterFiles
         if (string.IsNullOrWhiteSpace(headingText)) return false;
 
         var text = headingText.Trim();
-        return IsCanonical(text) || template.Matches(text);
+        return IsCanonical(text) || template.Matches(text) || MatchesDefaultTemplate(text);
     }
 }

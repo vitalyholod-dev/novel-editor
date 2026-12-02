@@ -92,7 +92,7 @@ public sealed class MarkdownSingleFileChapterStore : ChapterStoreBase
         if (_cache.Count == 0) Load();
 
         if (_cache.Any(c => c.Number == number))
-            throw new IOException($"Глава {number} уже есть в файле {ChapterFiles.BookFileName}");
+            throw new IOException(Loc.T("Store.ChapterAlreadyThere", number, ChapterFiles.BookFileName));
 
         return AddChapter(number);
     }
@@ -126,7 +126,7 @@ public sealed class MarkdownSingleFileChapterStore : ChapterStoreBase
         WriteBook();
     }
 
-    public override string Describe() => $"markdown, один файл {ChapterFiles.BookFileName}";
+    public override string Describe() => Loc.T("Store.DescribeMarkdownSingle", ChapterFiles.BookFileName);
 
     private Chapter AddChapter(int number)
     {

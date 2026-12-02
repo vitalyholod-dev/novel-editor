@@ -15,6 +15,9 @@ public static class SelfTest
     {
         try { Console.OutputEncoding = Encoding.UTF8; } catch (Exception) { /* консоль может быть недоступна */ }
 
+        // Язык тестов зафиксирован: часть проверяемых строк зависит от языка интерфейса.
+        Loc.SetLanguage(Loc.DefaultLanguageCode);
+
         var root = overrideFolder ?? Path.Combine(Path.GetTempPath(), "novel-editor-selftest-" + Guid.NewGuid().ToString("N").Substring(0, 8));
         Directory.CreateDirectory(root);
 
@@ -53,7 +56,7 @@ public static class SelfTest
             return System.Text.Encoding.UTF8.GetString(bytes, from, to - from);
         }
 
-        Console.WriteLine("NovelEditor self-test, папка: " + root);
+        Console.WriteLine(Loc.T("Check.SelfTestHeader", root));
 
         var settingsService = new SettingsService();
 
@@ -499,7 +502,84 @@ public static class SelfTest
                   $"прозрачность {guarded.BackgroundImageOpacity}, пауза {guarded.AutoSaveDelaySeconds}");
         }
 
-        Console.WriteLine($"Итого: {passed} ok, {failed} failed");
+        // 10. локализация: три языка, один набор строк, шаблон названия зависит от языка
+        {
+            var tableEn = Loc.StringsFor(AppLanguage.English);
+            var tableUk = Loc.StringsFor(AppLanguage.Ukrainian);
+            var tableRu = Loc.StringsFor(AppLanguage.Russian);
+
+            Check("локализация: во всех трёх языках один и тот же набор строк",
+                  tableEn.Count == tableUk.Count && tableEn.Count == tableRu.Count
+                  && !tableEn.Keys.Any(key => !tableUk.ContainsKey(key) || !tableRu.ContainsKey(key))
+                  && !tableUk.Keys.Any(key => !tableEn.ContainsKey(key))
+                  && !tableRu.Keys.Any(key => !tableEn.ContainsKey(key)),
+                  $"en {tableEn.Count}, uk {tableUk.Count}, ru {tableRu.Count}");
+
+            Check("локализация: ни одна строка не пустая и не совпадает со своим ключом",
+                  tableEn.All(pair => !string.IsNullOrWhiteSpace(pair.Value) && pair.Value != pair.Key)
+                  && tableUk.All(pair => !string.IsNullOrWhiteSpace(pair.Value) && pair.Value != pair.Key)
+                  && tableRu.All(pair => !string.IsNullOrWhiteSpace(pair.Value) && pair.Value != pair.Key));
+
+            Check("локализация: английский — язык по умолчанию, остальные читаются из настроек",
+                  Loc.Language == AppLanguage.English && Loc.Code(Loc.FromCode(null)) == "en"
+                  && Loc.Code(Loc.FromCode("uk")) == "uk" && Loc.Code(Loc.FromCode("ua")) == "uk"
+                  && Loc.Code(Loc.FromCode("ru")) == "ru" && Loc.Code(Loc.FromCode("что-то")) == "en",
+                  Loc.Code(Loc.Language));
+
+            Check("локализация: шаблон названия главы зависит от языка",
+                  Loc.DefaultChapterTemplate(AppLanguage.English) == "Chapter XXX"
+                  && Loc.DefaultChapterTemplate(AppLanguage.Ukrainian) == "Розділ XXX"
+                  && Loc.DefaultChapterTemplate(AppLanguage.Russian) == "Глава XXX"
+                  && ChapterTemplate.DefaultTemplate == "Chapter XXX",
+                  Loc.DefaultChapterTemplate());
+
+            Loc.SetLanguage(AppLanguage.Russian);
+            string becameRussian = Loc.LocalizeChapterTemplate("Chapter XXX");
+            string keptCustom = Loc.LocalizeChapterTemplate("Раздел {n}");
+            string fromEmpty = Loc.LocalizeChapterTemplate("   ");
+            string wordsOne = Loc.WordUnit(1);
+            string wordsTwo = Loc.WordUnit(2);
+            string wordsFive = Loc.WordUnit(5);
+            Loc.SetLanguage(AppLanguage.Ukrainian);
+            string ukrainianTitle = new ChapterTemplate(ChapterTemplate.DefaultTemplate).Render(7);
+            string becameUkrainian = Loc.LocalizeChapterTemplate("Глава XXX");
+            Loc.SetLanguage(Loc.DefaultLanguageCode);
+
+            Check("локализация: типовой шаблон другого языка берётся текущим, самодельный не трогается",
+                  becameRussian == "Глава XXX" && keptCustom == "Раздел {n}" && fromEmpty == "Глава XXX"
+                  && becameUkrainian == "Розділ XXX",
+                  $"{becameRussian} / {keptCustom} / {fromEmpty} / {becameUkrainian}");
+            Check("локализация: название главы для списка строится шаблоном текущего языка",
+                  ukrainianTitle == "Розділ 007", ukrainianTitle);
+            Check("локализация: счётчик слов согласован с числом",
+                  wordsOne != wordsTwo && wordsTwo != wordsFive && wordsOne.Length > 0,
+                  $"{wordsOne}/{wordsTwo}/{wordsFive}");
+
+            var legacyFolder = Path.Combine(root, "legacy-names");
+            Directory.CreateDirectory(legacyFolder);
+            File.WriteAllText(Path.Combine(legacyFolder, "Глава 001.txt"), "Русская глава.");
+            File.WriteAllText(Path.Combine(legacyFolder, "Chapter 002.txt"), "English chapter.");
+            File.WriteAllText(Path.Combine(legacyFolder, "Розділ 003.txt"), "Українська глава.");
+            var legacyBook = new BookSettings { TextFormat = TextFormatKind.PlainText };
+            var legacyChapters = ChapterStoreFactory.Create(legacyFolder, settingsService, legacyBook).Load();
+            Check("локализация: старые имена глав читаются независимо от языка интерфейса",
+                  legacyChapters.Count == 3
+                  && legacyChapters[0].Body.Contains("Русская") && legacyChapters[1].Body.Contains("English")
+                  && legacyChapters[2].Body.Contains("Українська"),
+                  $"{legacyChapters.Count} глав: " + string.Join(", ", legacyChapters.Select(c => Path.GetFileName(c.Key))));
+
+            Check("локализация: подстановка работает и не оставляет скобок",
+                  Loc.T("Check.ChapterLine", 4, "ch004.txt", 12, "text").Contains("ch004.txt")
+                  && !Loc.T("Check.ChapterLine", 4, "ch004.txt", 12, "text").Contains("{0}")
+                  && Loc.T("Inspect.TemplateNoToken", "abc").Contains("{n}")
+                  && !Loc.T("Inspect.TemplateNoToken", "abc").Contains("{{")
+                  && Loc.T("Settings.TemplateNeedsToken").Contains("{n}")
+                  && Loc.T("Status.Done", "a.fb2").Contains("a.fb2"),
+                  Loc.T("Inspect.TemplateNoToken", "abc"));
+            Check("локализация: неизвестный ключ возвращается как есть",
+                  Loc.T("NoSuch.Text.Key") == "NoSuch.Text.Key");
+        }
+        Console.WriteLine(Loc.T("Check.Summary", passed, failed));
 
         if (overrideFolder is null)
         {

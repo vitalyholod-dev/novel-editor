@@ -10,6 +10,9 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
+        // Язык интерфейса берется из глобальных настроек: он нужен и окну, и консольным режимам.
+        Loc.SetLanguage(new SettingsService().LoadGlobal().Language);
+
         string first = e.Args.Length > 0 ? e.Args[0] : string.Empty;
         bool consoleMode = first == "--selftest" || first == "-selftest"
             || first == "--uitype" || first == "-uitype"
@@ -17,8 +20,8 @@ public partial class App : Application
 
         DispatcherUnhandledException += (sender, args) =>
         {
-            if (consoleMode) Console.Error.WriteLine("ошибка: " + args.Exception.Message);
-            else MessageBox.Show(args.Exception.Message, "NovelEditor: ошибка", MessageBoxButton.OK, MessageBoxImage.Warning);
+            if (consoleMode) Console.Error.WriteLine(Loc.T("App.ErrorConsolePrefix") + args.Exception.Message);
+            else MessageBox.Show(args.Exception.Message, Loc.T("App.ErrorCaption"), MessageBoxButton.OK, MessageBoxImage.Warning);
 
             args.Handled = true;
         };

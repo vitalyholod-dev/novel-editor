@@ -24,5 +24,5 @@ public sealed class PlainTextChapterStore : FilePerChapterStore
     }
 
     public override string Describe() =>
-        $"plain text, файл на главу ({ChapterFiles.ChapterFileName(1, Extension)})";
+        Loc.T("Store.DescribePlainText", ChapterFiles.ChapterFileName(1, Extension));
 }

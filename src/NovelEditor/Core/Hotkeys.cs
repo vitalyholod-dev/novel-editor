@@ -237,26 +237,7 @@ public static class HotkeyMap
 
     public static string Label(HotkeyAction action)
     {
-        switch (action)
-        {
-            case HotkeyAction.ChapterPrevious: return "Предыдущая глава";
-            case HotkeyAction.ChapterNext: return "Следующая глава (создаёт новую, если текущая последняя)";
-            case HotkeyAction.InsertChapter: return "Вставить главу (перед текущей или после)";
-            case HotkeyAction.DeleteChapter: return "Удалить главу";
-            case HotkeyAction.ChapterList: return "Список глав";
-            case HotkeyAction.Save: return "Сохранить";
-            case HotkeyAction.Settings: return "Настройки";
-            case HotkeyAction.Export: return "Экспорт в FB2";
-            case HotkeyAction.ToggleFullscreen: return "Полноэкранный режим";
-            case HotkeyAction.EscapeFullscreen: return "Выход из полноэкранного режима";
-            case HotkeyAction.TogglePagination: return "Постраничный режим (вкл/выкл)";
-            case HotkeyAction.PagePrevious: return "Предыдущая страница";
-            case HotkeyAction.PageNext: return "Следующая страница";
-            case HotkeyAction.Bold: return "Жирный";
-            case HotkeyAction.Italic: return "Курсив";
-            case HotkeyAction.IncreaseFontSize: return "Увеличить шрифт";
-            case HotkeyAction.DecreaseFontSize: return "Уменьшить шрифт";
-            default: return action.ToString();
-        }
+        // Названия действий берутся из таблицы текущего языка.
+        return Loc.T("Hot." + action);
     }
 }

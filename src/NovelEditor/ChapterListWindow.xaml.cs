@@ -33,13 +33,13 @@ public partial class ChapterListWindow : Window
 
             rows.Add(new ChapterRow(
                 index,
-                $"{chapter.Number,3}  {chapter.ResolveTitle(template, book.TitleFromFirstLine)}  ·  {words} {ChapterTextTools.FormatWords(words)}"));
+                $"{chapter.Number,3}  {chapter.ResolveTitle(template, book.TitleFromFirstLine)}  ·  {words} {Loc.WordUnit(words)}"));
 
             index++;
         }
 
         ChapterList.ItemsSource = rows;
-        SummaryText.Text = $"Глав: {_owner.Chapters.Count} · слов в книге: {totalWords} · двойной клик — перейти к главе";
+        SummaryText.Text = Loc.T("Chapters.Summary", _owner.Chapters.Count, totalWords);
 
         if (_owner.CurrentIndex >= 0 && _owner.CurrentIndex < rows.Count)
         {

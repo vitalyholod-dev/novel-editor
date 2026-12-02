@@ -15,35 +15,22 @@ public sealed class Fb2ExportOptions
 
 public static class Fb2Genres
 {
-    private static readonly (string Code, string Label)[] Known =
+    private static readonly string[] Codes =
     {
-        ("roman", "Роман"),
-        ("romance_hist", "Исторический роман"),
-        ("short_story", "Рассказ"),
-        ("novel", "Повесть"),
-        ("fantasy", "Фэнтези"),
-        ("science_fiction", "Научная фантастика"),
-        ("detective", "Детектив"),
-        ("horror", "Ужасы"),
-        ("adventure", "Приключения"),
-        ("love_story", "Любовный роман"),
-        ("humor", "Юмор"),
-        ("children", "Детская литература"),
-        ("nonfiction_fiction", "Нонфикшн"),
-        ("philosophy", "Философия"),
-        ("poetry", "Поэзия"),
-        ("dramaturgy", "Драматургия"),
-        ("fanfiction", "фанфик"),
-        ("other", "Другое")
+        "roman", "romance_hist", "short_story", "novel", "fantasy", "science_fiction",
+        "detective", "horror", "adventure", "love_story", "humor", "children",
+        "nonfiction_fiction", "philosophy", "poetry", "dramaturgy", "fanfiction", "other"
     };
 
-    public static IReadOnlyList<(string Code, string Label)> All => Known;
+    /// <summary>Метки жанров читаются из таблицы текущего языка при каждом обращении.</summary>
+    public static IReadOnlyList<(string Code, string Label)> All =>
+        Codes.Select(code => (code, Loc.T("Genre." + code))).ToList();
 
     public static string LabelOf(string code)
     {
-        foreach (var pair in Known)
+        foreach (var known in Codes)
         {
-            if (string.Equals(pair.Code, code, StringComparison.OrdinalIgnoreCase)) return pair.Label;
+            if (string.Equals(known, code, StringComparison.OrdinalIgnoreCase)) return Loc.T("Genre." + known);
         }
 
         return code;
@@ -76,7 +63,7 @@ public static class Fb2Exporter
         bool parseMarkers = book.TextFormat == TextFormatKind.Markdown || book.AllowMarkersInPlainText;
 
         var bookInfo = new XElement(Fb2 + "book-info");
-        bookInfo.Add(new XElement(Fb2 + "book-title", NonEmpty(book.ExportTitle, "Без названия")));
+        bookInfo.Add(new XElement(Fb2 + "book-title", NonEmpty(book.ExportTitle, Loc.T("Export.Untitled"))));
 
         if (!string.IsNullOrWhiteSpace(book.ExportAuthor))
         {

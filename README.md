@@ -1,193 +1,222 @@
-# NovelEditor — текстовый редактор для писателя
+# NovelEditor — a text editor for a writer
 
-WPF-приложение (.NET 8) для черновиков и чистовиков книги: полноэкранный режим
-для фокуса, автосохранение, главы с автонумерацией, экспорт в FB2.
+A WPF application (.NET 8) for drafting and finishing a book: a fullscreen mode for
+focus, autosave, chapters with automatic numbering, and export to FB2.
 
-## Как запустить
+The interface is available in **English (default)**, **Ukrainian** and **Russian**, and
+the language also decides the default chapter title template: `Chapter XXX`,
+`Розділ XXX` or `Глава XXX`.
+
+## How to run it
 
 ```powershell
 dotnet build NovelEditor.sln
 dotnet run --project src\NovelEditor
-# или готовый exe, можно сразу указать папку книги:
-src\NovelEditor\bin\Debug\net8.0-windows\NovelEditor.exe "D:\Книга"
+# or the built exe; you can point it straight at the book folder:
+src\NovelEditor\bin\Debug\net8.0-windows\NovelEditor.exe "D:\MyBook"
 ```
 
-Зависимостей из NuGet нет. Только Windows (WPF); `System.Windows.Forms` используется
-исключительно для диалога выбора папки.
+There are no NuGet dependencies. Windows only (WPF); `System.Windows.Forms` is used
+only for the folder-picker dialog.
 
-## Что делает
+## Interface language
 
-**Одна папка = одна книга.** Папка выбирается в настройках; при открытии приложение
-проверяет содержимое и отказывается открывать папку, где угадывается несколько книг
-или посторонние форматы. Открытая книга помечается папкой `.novel-editor`, а сама папка
-попадает в список недавно открытых.
+Settings → **Language**: English (default), Українська, Русский. The change takes effect
+straight away — no restart: window titles, buttons and their tooltips, hints, the status
+line, all dialogs, the genre list in the FB2 export, the `--fix` console output and the
+summary line of the checks all follow the current language. The choice is stored in
+`%APPDATA%\NovelEditor\settings.json` as `language` (`"en"`, `"uk"` or `"ru"`).
 
-**Формат текста выбирается в настройках:**
+The default chapter title template follows the language too. A book opened for the first
+time gets `Chapter XXX` in English, `Розділ XXX` in Ukrainian, `Глава XXX` in Russian.
+Switching language replaces the template only when it is one of these built-in defaults;
+a template you wrote yourself (for example `Розділ {n}`) is never touched. Chapter titles
+in the chapter list and in the FB2 export are always rendered with the template saved for
+that book.
 
-| Формат | Как хранится |
+## What it does
+
+**One folder = one book.** The folder is chosen in the settings; when it is opened the
+application looks inside and refuses folders that look like several books or that contain
+foreign formats. An opened book is marked by the `.novel-editor` folder, and the folder
+goes into the list of recently opened ones.
+
+**The text format is chosen in the settings:**
+
+| Format | How it is stored |
 | --- | --- |
-| plain text | глава = отдельный файл `ch001.txt`, `ch002.txt` |
-| Markdown, несколько файлов | глава = отдельный файл `ch001.md`, `ch002.md` |
-| Markdown, один файл | вся книга в одном файле `book.md`, главы разделены строками `# ch001`, `# ch002` |
+| plain text | a chapter = its own file `ch001.txt`, `ch002.txt` |
+| Markdown, several files | a chapter = its own file `ch001.md`, `ch002.md` |
+| Markdown, one file | the whole book in a single `book.md`, chapters separated by `# ch001`, `# ch002` |
 
-**Имена файлов глав всегда канонические** и от шаблона названия не зависят. Старые
-файлы (`Глава 001.txt`, `Глава 001.md`) при открытии папки переименовываются сами:
-прежний файл целиком уходит в `.novel-editor\trash`, его текст переносится без потерь,
-а резервные копии остаются в `.novel-editor\backups`. Строка `# Пролог` внутри главы —
-это текст главы, а не разделитель: разделителем считается только `# ch001` (или старый
-шаблон, если он ещё остался в файле). Если в папке одновременно лежат `.txt` и `.md`
-(или `book.md` и файлы глав), программа ничего не переименовывает и просит выбрать
-один формат — так нельзя потерять часть книги.
+**Chapter file names are always canonical** and never depend on the title template. Old
+files (`Chapter 001.txt`, `Глава 001.md`, `Розділ 001.md`) are renamed when the folder is
+opened: the previous file moves whole into `.novel-editor\trash`, its text is carried over
+without loss, and backups stay in `.novel-editor\backups`. A line like `# Prologue` inside
+a chapter is text of the chapter, not a separator — only `# ch001` separates chapters (an
+old template heading is still recognized while it remains in the file). If a folder
+contains `.txt` and `.md` at the same time (or `book.md` together with chapter files), the
+program renames nothing and asks you to pick one format — that way no part of the book can
+be lost. Old chapter names are recognized whatever the interface language is.
 
-Посмотреть, как папка приводится к каноническим именам, можно без окна:
+You can see how a folder is brought to canonical names without the window:
 
 ```powershell
-src\NovelEditor\bin\Debug\net8.0-windows\NovelEditor.exe --fix "D:\Книга"
+src\NovelEditor\bin\Debug\net8.0-windows\NovelEditor.exe --fix "D:\MyBook"
 ```
 
-**Шаблон названия глав** (по умолчанию `Глава XXX`; токен — `XXX` или `{n}`) и галка
-«брать название главы из первой строки текста» влияют только на список глав и на заголовки
-в FB2. На имена файлов и на текст главы они не влияют никак: глава в файле лежит как
-напечатана.
+**The chapter title template** (default `Chapter XXX`; the token is `XXX` or `{n}`) and
+the "take the chapter title from the first line of its text" checkbox only affect the
+chapter list and the headings in the FB2 export. They do not affect file names or the text
+of a chapter in any way: a chapter sits in its file exactly as it was typed.
 
-**Полноэкранный режим** (`F11`, выход — `Esc`): окно без рамок и панелей на весь монитор,
-колонка текста по центру (по умолчанию четверть ширины монитора, регулятор в настройках).
-Кнопки навигации живут в правом верхнем углу и появляются, когда двигаешь мышь;
-через 2,2 с покоя снова прячутся, курсор можно спрятать совсем.
+**Fullscreen mode** (`F11`, `Esc` to leave): a window without frames or panels, filling the
+monitor, with the text column in the middle (by default a quarter of the screen width, with
+a slider in the settings). Navigation buttons live in the top right corner and appear when
+you move the mouse; after 2.2 s of stillness they hide again, and the cursor can be hidden
+altogether.
 
-**Автосохранение включено всегда** — отдельного переключателя нет, настраивается только
-пауза после последнего напечатанного символа (по умолчанию 4 с, проверка каждые 500 мс).
-Текст также сохраняется перед сменой главы, вставкой и удалением главы, открытием
-настроек и диалога экспорта и при закрытии окна. Запись атомарная (временный файл +
-замена), предыдущие версии складываются в `.novel-editor\backups` (хранится 20),
-удалённые главы — в `.novel-editor\trash`.
+**Autosave is always on** — there is no switch for it, only the pause after the last typed
+character can be tuned (4 s by default, checked every 500 ms). The text is also saved
+before a chapter change, before inserting and deleting a chapter, when the settings or the
+export dialog are opened, and when the window closes. Writing is atomic (a temporary file
+plus a replacement), previous versions go to `.novel-editor\backups` (20 kept), deleted
+chapters go to `.novel-editor\trash`.
 
-Автосохранение держит и **место, где ты остановился**: активную главу, позицию курсора,
-номер страницы (в постраничном режиме) и положение полосы прокрутки (в обычном). Это
-лежит в `.novel-editor\session.json` и восстанавливается при открытии папки, при смене
-формата книги и при возврате к главе.
+Autosave also keeps **where you stopped**: the active chapter, the caret position, the page
+number (in paginated mode) and the scroll position (in the normal mode). This lives in
+`.novel-editor\session.json` and is restored when the folder is opened, when the book
+format changes and when you come back to a chapter.
 
-**Главы создаются сами:** когда ты переходишь вперёд от последней главы, следующая
-создаётся автоматически. Единственное исключение — текущая (последняя) глава пуста,
-тогда новая не появляется: пустых хвостов книга не копит.
+**Chapters create themselves:** when you move forward from the last chapter, the next one
+is created automatically. The only exception is when the current (last) chapter is empty —
+then no new chapter appears, so the book does not collect empty tails.
 
-**Вставить главу** — кнопка `＋` в панели навигации или `Ctrl+Enter`: диалог предлагает
-«Перед текущей», «После текущей» или «Отмена». При вставке и при удалении нумерация и
-имена файлов всех последующих глав сдвигаются (`ch003` → `ch004` и обратно), сохранённые
-позиции глав перестраиваются, так что курсор и страница остаются там, где были.
+**Insert chapter** — the `＋` button in the navigation panel or `Ctrl+Enter`: the dialog
+offers "Before the current one", "After the current one" or "Cancel". When a chapter is
+inserted or deleted, the numbering and file names of all following chapters shift
+(`ch003` → `ch004` and back), and the stored positions are rebuilt so the caret and the
+page stay where they were.
 
-**Удаление пустой главы не спрашивает подтверждение** — пустая глава уходит в
-`.novel-editor\trash` сразу; глава с текстом удаляется с вопросом.
+**Deleting an empty chapter asks nothing** — an empty chapter goes to `.novel-editor\trash`
+right away; a chapter with text is deleted with a question.
 
-**Внешний вид текста:** шрифт, размер, отступ первой строки абзаца (в знаках),
-межстрочный интервал, цвет текста, ширина колонки (доля экрана) и высота колонки
-(доля высоты окна). Это только вид редактора — в файл эти настройки не попадают
-и не добавляют в текст табуляции или пробелы. Размер шрифта можно менять на лету
-(`Ctrl+OemPlus` / `Ctrl+OemMinus`). Можно скрыть строку статуса.
+**Text appearance:** font, size, first-line paragraph indent (in characters), line spacing,
+text colour, column width (a share of the screen) and column height (a share of the window
+height). All of this is only how the editor looks — none of it is written into the file, and
+it never adds tabs or spaces to the text. The font size can be changed on the fly
+(`Ctrl+OemPlus` / `Ctrl+OemMinus`). The status line can be hidden.
 
-**Фон окна:** цвет фона, своя картинка (png/jpg/bmp/gif/webp) и её прозрачность.
-Рисунок по умолчанию — заросли бамбука в правом нижнем углу: тот же цвет, что и фон,
-но темнее оттенком; рисуется вектором, поэтому одинаково чёткий на любом мониторе.
-Своя картинка растягивается на всё окно.
+**Window background:** a background colour, your own picture (png/jpg/bmp/gif/webp) and its
+opacity. The default picture is a bamboo grove in the lower right corner: the same colour as
+the background but in a darker shade; it is drawn as vector art, so it stays crisp on any
+monitor. Your own picture is stretched over the whole window.
 
-**Разметка.** `**жирный**` и `*курсив*` — маркеры живут в файле и остаются источником
-истины; в редакторе они показываются как жирный и курсивный текст. В plain text
-маркеры тоже работают, если включена соответствующая настройка.
+**Markup.** `**bold**` and `*italic*` markers live in the file and remain the source of
+truth; in the editor they are shown as bold and italic text. In plain text the markers work
+too, when the matching setting is on.
 
-**Копирование в буфер обмена.** Для книги в Markdown `Ctrl+C` кладёт в буфер и HTML
-(фрагмент с `<p>`, `<h1>`…`<h6>`, `<strong>`, `<em>`), и обычный текст: можно вставить
-форматированный кусок на сайт или в письмо. Для plain text копируется только текст.
+**Copying to the clipboard.** For a Markdown book `Ctrl+C` puts both HTML (a fragment with
+`<p>`, `<h1>`…`<h6>`, `<strong>`, `<em>`) and plain text into the clipboard, so a formatted
+piece can be pasted into a web page or an email. For plain text only the text is copied.
 
-**Постраничный режим** (`Ctrl+Alt+P`): визуально он неотличим от обычного — та же колонка
-и тот же редактор, только без полосы прокрутки. Размер страницы равен размеру колонки
-ввода. Когда строка (из-за переноса или нового абзаца) перестаёт помещаться, глава
-сохраняется и ввод продолжается от верха следующей страницы; разбивка пересчитывается
-при каждом изменении текста, при смене шрифта и при изменении размера колонки.
-Номера страниц («страница 3 из 7 · 24 строки на странице») стоят в общей строке статуса,
-переход между страницами — `Ctrl+Up` / `Ctrl+Down` или кнопками ◀ ▶; в обычном режиме
-те же клавиши прокручивают колонку.
+**Paginated mode** (`Ctrl+Alt+P`): visually it is indistinguishable from the normal mode —
+the same column and the same editor, only without a scroll bar. The page is exactly the size
+of the typing column. When a line (because of a wrap or a new paragraph) no longer fits, the
+chapter is saved and typing continues from the top of the next page; the pagination is
+recomputed on every text change, on a font change and when the column is resized. Page
+numbers ("page 3 of 7 · 24 lines on the page") sit in the common status line; moving between
+pages is `Ctrl+Up` / `Ctrl+Down` or the ◀ ▶ buttons; in the normal mode the same keys scroll
+the column.
 
-**Экспорт в FB2:** автор, название, жанр, аннотация и файл результата — в диалоге экспорта.
-Заголовки глав становятся `<section>`, заголовки `##` и глубже — вложенными `<section>`,
-`**…**` → `<strong>`, `*…*` → `<emphasis>`. Книга собирается по порядку глав из
-`.novel-editor\book.json`.
+**Export to FB2:** author, title, genre, annotation and the result file are in the export
+dialog. Chapter titles become `<section>` elements, `##` headings and deeper ones become
+nested `<section>` elements, `**…**` → `<strong>`, `*…*` → `<emphasis>`. The book is
+assembled in the chapter order stored in `.novel-editor\book.json`. Author, title and
+annotation fields are not translated — the text of the book is yours.
 
-**Горячие клавиши** настраиваются в диалоге настроек (выбор строки + нажатие
-комбинации), с проверкой конфликтов; кнопка «Сбросить» возвращает значения по умолчанию.
+**Hotkeys** are configurable in the settings dialog (pick a row, press the combination),
+with conflict checking; the "Reset" button restores the defaults.
 
-## Горячие клавиши по умолчанию
+## Default hotkeys
 
-| Действие | Клавиши |
+| Action | Keys |
 | --- | --- |
-| Глава назад / вперёд | `Ctrl+Left` / `Ctrl+Right` |
-| Вставить главу | `Ctrl+Enter` |
-| Удалить главу | `Ctrl+Shift+Delete` |
-| Список глав | `Ctrl+G` |
-| Сохранить | `Ctrl+S` |
-| Настройки | `Ctrl+,` |
-| Экспорт в FB2 | `Ctrl+E` |
-| Полный экран / выход | `F11` / `Esc` |
-| Постраничный режим | `Ctrl+Alt+P` |
-| Страница назад / вперёд | `Ctrl+Up` / `Ctrl+Down` |
-| Жирный / курсив | `Ctrl+B` / `Ctrl+I` |
-| Шрифт больше / меньше | `Ctrl++` / `Ctrl+-` |
+| chapter back / forward | `Ctrl+Left` / `Ctrl+Right` |
+| insert chapter | `Ctrl+Enter` |
+| delete chapter | `Ctrl+Shift+Delete` |
+| chapter list | `Ctrl+G` |
+| save | `Ctrl+S` |
+| settings | `Ctrl+,` |
+| export to FB2 | `Ctrl+E` |
+| fullscreen / leave it | `F11` / `Esc` |
+| paginated mode | `Ctrl+Alt+P` |
+| page back / forward | `Ctrl+Up` / `Ctrl+Down` |
+| bold / italic | `Ctrl+B` / `Ctrl+I` |
+| font bigger / smaller | `Ctrl++` / `Ctrl+-` |
 
-Отдельной команды «новая глава» нет: глава создаётся переходом `Ctrl+Right` от последней
-главы, а рядом с существующей — через `Ctrl+Enter`. `Ctrl+Up` / `Ctrl+Down` листают
-страницы в постраничном режиме, а в обычном прокручивают колонку.
+There is no separate "new chapter" command: a chapter is created by moving `Ctrl+Right` from
+the last one, and next to an existing chapter by `Ctrl+Enter`. `Ctrl+Up` / `Ctrl+Down` turn
+pages in paginated mode and scroll the column in the normal mode.
 
-## Снимки
+## Screenshots
 
 | | |
 | --- | --- |
-| ![режим письма](docs-screenshots/01-режим-письма.png) | ![панель навигации](docs-screenshots/02-панель-навигации.png) |
-| ![полноэкранный режим](docs-screenshots/03-полноэкранный.png) | ![постраничный режим](docs-screenshots/04-постраничный.png) |
-| ![список глав](docs-screenshots/05-список-глав.png) | ![настройки](docs-screenshots/06-настройки.png) |
-| ![вставка главы](docs-screenshots/08-вставка-главы.png) | |
+| ![writing mode](docs-screenshots/01-writing-mode.png) | ![navigation panel](docs-screenshots/02-navigation-panel.png) |
+| ![fullscreen mode](docs-screenshots/03-fullscreen.png) | ![paginated mode](docs-screenshots/04-paginated.png) |
+| ![chapter list](docs-screenshots/05-chapter-list.png) | ![settings](docs-screenshots/06-settings.png) |
+| ![insert chapter](docs-screenshots/08-insert-chapter.png) | |
 
-Нижние группы настроек (сохранение, постраничный режим, горячие клавиши) —
-[docs-screenshots/07-настройки-режимы.png](docs-screenshots/07-настройки-режимы.png).
+The lower groups of the settings (saving, paginated mode, hotkeys) are in
+[docs-screenshots/07-settings-modes.png](docs-screenshots/07-settings-modes.png).
 
-## Где что лежит
+## Where things live
 
-- `%APPDATA%\NovelEditor\settings.json` — глобальные настройки (шрифт и размер колонки,
-  цвета и фон, пауза автосохранения, постраничный режим, строка статуса,
-  горячие клавиши, последняя папка и список недавно открытых).
-- `<папка книги>\.novel-editor\book.json` — формат книги, шаблон названий, порядок глав,
-  значения для экспорта.
-- `<папка книги>\.novel-editor\session.json` — активная глава, курсор, страница и
-  прокрутка по каждой главе.
-- `<папка книги>\.novel-editor\backups` и `trash` — резервные копии и удалённые главы
-  (в корзине имена с меткой времени: `20261124-011740-Глава 001.md`).
-- Снимки интерфейса от проверки `--uitype`: `%TEMP%\novel-editor-shots`.
+- `%APPDATA%\NovelEditor\settings.json` — global settings (interface language, font and
+  column size, colours and background, autosave pause, paginated mode, status line,
+  hotkeys, the last folder and the list of recently opened ones).
+- `<book folder>\.novel-editor\book.json` — the format of the book, the chapter title
+  template, the chapter order, the values used for the export.
+- `<book folder>\.novel-editor\session.json` — the active chapter, the caret, the page and
+  the scroll position for every chapter.
+- `<book folder>\.novel-editor\backups` and `trash` — backups and deleted chapters (in the
+  trash the names carry a timestamp: `20261124-011740-Chapter 001.md`).
+- Interface snapshots from the `--uitype` check: `%TEMP%\novel-editor-shots`.
 
-## Проверки
+## Checks
 
 ```powershell
-# ядро: сторы plain/markdown, канонические имена и перестройка файлов, экспорт FB2,
-# HTML для буфера обмена, разбиение на страницы, сохранённая позиция
+# core: plain and Markdown stores, canonical names and file rebuilding, FB2 export,
+# HTML for the clipboard, page breaking, the saved position, the interface language tables
 src\NovelEditor\bin\Debug\net8.0-windows\NovelEditor.exe --selftest .selftest
 
-# интерфейс без человека: окно, главы, вставка и удаление глав, полноэкранный и
-# постраничный режимы, переполнение страницы, фон и размеры колонки, панель навигации,
-# копирование в буфер, повторное открытие книги, диалоги, снимки окна
+# the interface without a human: the window, chapters, inserting and deleting chapters,
+# fullscreen and paginated modes, page overflow, background and column sizes, the navigation
+# panel, copying to the clipboard, reopening a book, the dialogs, window snapshots
 src\NovelEditor\bin\Debug\net8.0-windows\NovelEditor.exe --uitype
 
-# что программа сделала бы с папкой книги (имена файлов, главы, предупреждения)
-src\NovelEditor\bin\Debug\net8.0-windows\NovelEditor.exe --fix "D:\Книга"
+# what the program would do with a book folder (file names, chapters, warnings)
+src\NovelEditor\bin\Debug\net8.0-windows\NovelEditor.exe --fix "D:\MyBook"
 ```
 
-Проверки возвращают ненулевой код возврата, если что-то не прошло, и печатают
-`Итого: N ok, 0 failed`. Проверка интерфейса восстанавливает файл глобальных настроек
-и удаляет свою временную папку. Если вывод перенаправлен в файл, читать его в PowerShell
-лучше так: `Get-Content .\uitype.log -Encoding Default`.
+The checks return a non-zero exit code when something fails and print a summary line such as
+`Total: 76 ok, 0 failed`. Both checks pin the interface language to the default one, so their
+result does not depend on your settings. The interface check restores the global settings file
+and deletes its temporary folder. If the output is redirected to a file, read it in PowerShell
+like this: `Get-Content .\uitype.log -Encoding Default`.
 
-## Ограничения
+The language checks make sure all three languages carry the same set of strings, that no
+string is empty or left as its own key, that the default chapter template follows the
+language, that a custom template survives a language change, and that old chapter names are
+recognized in any language.
 
-- Markdown понимается упрощённо: абзацы, `**жирный**`, `*курсив*`, заголовки `#`;
-  списки, цитаты, сноски и картинки не размечаются.
-- HTML в буфере обмена — простой фрагмент: `<p>`, `<h1>`…`<h6>`, `<strong>`, `<em>`,
-  без стилей и class-ов.
-- FB2 содержит только текст и стили, без изображений.
-- Постраничный режим — для чтения и правки на экране; печать на бумагу не предусмотрена,
-  размер страницы равен размеру колонки ввода, а не формату листа.
+## Limits
+
+- Markdown is understood in a simplified way: paragraphs, `**bold**`, `*italic*`, `#`
+  headings; lists, quotes, footnotes and images are not marked up.
+- The HTML put into the clipboard is a simple fragment: `<p>`, `<h1>`…`<h6>`, `<strong>`,
+  `<em>`, without styles or classes.
+- FB2 contains text and styling only, no images.
+- Paginated mode is for reading and editing on screen; printing on paper is not provided —
+  the page is the size of the typing column, not a paper format.

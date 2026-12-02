@@ -188,7 +188,7 @@ public partial class MainWindow : Window
         }
         catch (Exception error)
         {
-            MessageBox.Show(this, "Не удалось сохранить: " + error.Message, "NovelEditor",
+            MessageBox.Show(this, Loc.T("Msg.SaveFailed", error.Message), Loc.T("Dialogs.Caption"),
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
@@ -204,7 +204,7 @@ public partial class MainWindow : Window
             if (askIfMissing && !_startupDialogShown)
             {
                 _startupDialogShown = true;
-                OpenSettings("Нужно выбрать папку книги.");
+                OpenSettings(Loc.T("Msg.ChooseFolderFirst"));
             }
 
             return;
@@ -214,6 +214,7 @@ public partial class MainWindow : Window
 
         _settings.WorkingFolder = folder;
         _book = _settingsService.LoadBook(folder);
+        ApplyPendingLanguageDefault();
         _template = new ChapterTemplate(_book.ChapterTitleTemplate);
 
         // Файлы книги всегда канонические: ch001.txt / ch001.md / book.md.
@@ -232,9 +233,9 @@ public partial class MainWindow : Window
         if (BookFolderInspector.HasErrors(issues) && !_startupDialogShown)
         {
             _startupDialogShown = true;
-            OpenSettings("Папка не подходит:\n" + string.Join("\n", issues
+            OpenSettings(Loc.T("Msg.FolderNotSuitable", string.Join("\n", issues
                 .Where(i => i.Severity == IssueSeverity.Error)
-                .Select(i => "— " + i.Message)));
+                .Select(i => "— " + i.Message))));
 
             if (!string.Equals(_settings.WorkingFolder, folder, StringComparison.OrdinalIgnoreCase)) return;
             if (_store is null) return;
@@ -247,6 +248,15 @@ public partial class MainWindow : Window
         _settingsService.RememberRecent(_settings, folder);
 
         UpdateStatus();
+    }
+
+    /// <summary>Если название главы задано типовым шаблоном какого-то языка, заменяем его шаблоном
+    /// текущего языка интерфейса. Самодельный шаблон остаётся как есть.</summary>
+    private void ApplyPendingLanguageDefault()
+    {
+        var localized = Loc.LocalizeChapterTemplate(_book.ChapterTitleTemplate);
+        if (string.Equals(localized, _book.ChapterTitleTemplate, StringComparison.Ordinal)) return;
+        _book.ChapterTitleTemplate = localized;
     }
 
     /// <summary>Сообщение о перестройке файлов книги: видно в строке статуса и не теряется при сохранении главы.</summary>
@@ -342,7 +352,7 @@ public partial class MainWindow : Window
         }
 
         _dirty = false;
-        UpdateSaveState("открыто");
+        UpdateSaveState(Loc.T("Status.Opened"));
     }
 
     /// <summary>Курсор главы: из памяти текущей сессии, иначе из записанной в файле позиции.</summary>
@@ -467,13 +477,13 @@ public partial class MainWindow : Window
                 _store.Save(chapter);
                 _dirty = false;
                 _statusNote = null;
-                UpdateSaveState("сохранено " + DateTime.Now.ToString("HH:mm"));
+                UpdateSaveState(Loc.T("Status.Saved", DateTime.Now.ToString("HH:mm")));
                 UpdateStatus();
             }
             catch (Exception error)
             {
-                UpdateSaveState("ошибка сохранения");
-                MessageBox.Show(this, "Не удалось сохранить главу: " + error.Message, "NovelEditor",
+                UpdateSaveState(Loc.T("Status.SaveFailed"));
+                MessageBox.Show(this, Loc.T("Msg.SaveChapterFailed", error.Message), Loc.T("Dialogs.Caption"),
                     MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
@@ -595,7 +605,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        UpdateSaveState("последняя глава пуста — новая не создаётся");
+        UpdateSaveState(Loc.T("Status.LastChapterEmpty"));
         ShowNavPanelTemporarily();
     }
 
@@ -614,13 +624,13 @@ public partial class MainWindow : Window
         }
         catch (Exception error)
         {
-            MessageBox.Show(this, "Не удалось создать главу: " + error.Message, "NovelEditor",
+            MessageBox.Show(this, Loc.T("Msg.CreateChapterFailed", error.Message), Loc.T("Dialogs.Caption"),
                 MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
         ReloadAndFocus(chapter.Number);
-        if (announce) UpdateSaveState("создана глава " + chapter.Number);
+        if (announce) UpdateSaveState(Loc.T("Status.ChapterCreated", chapter.Number));
         ActiveEditor.Focus();
     }
 
@@ -649,7 +659,7 @@ public partial class MainWindow : Window
         }
         catch (Exception error)
         {
-            MessageBox.Show(this, "Не удалось вставить главу: " + error.Message, "NovelEditor",
+            MessageBox.Show(this, Loc.T("Msg.InsertChapterFailed", error.Message), Loc.T("Dialogs.Caption"),
                 MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
@@ -659,8 +669,8 @@ public partial class MainWindow : Window
 
         ReloadAndFocus(inserted.Number);
         UpdateSaveState(beforeCurrent
-            ? $"глава вставлена перед главой {current.Number}"
-            : $"глава вставлена после главы {current.Number}");
+            ? Loc.T("Status.ChapterInsertedBefore", current.Number)
+            : Loc.T("Status.ChapterInsertedAfter", current.Number));
         ActiveEditor.Focus();
     }
 
@@ -699,8 +709,8 @@ public partial class MainWindow : Window
         if (confirm && !empty)
         {
             var answer = MessageBox.Show(this,
-                $"Удалить «{title}»?\nФайл будет перенесён в подпапку .novel-editor\\trash.",
-                "Удаление главы", MessageBoxButton.YesNo, MessageBoxImage.Question);
+                Loc.T("Msg.DeleteChapterQuestion", title),
+                Loc.T("Msg.DeleteChapterCaption"), MessageBoxButton.YesNo, MessageBoxImage.Question);
 
             if (answer != MessageBoxResult.Yes) return;
         }
@@ -730,7 +740,7 @@ public partial class MainWindow : Window
         }
         catch (Exception error)
         {
-            MessageBox.Show(this, "Не удалось удалить главу: " + error.Message, "NovelEditor",
+            MessageBox.Show(this, Loc.T("Msg.DeleteChapterFailed", error.Message), Loc.T("Dialogs.Caption"),
                 MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
@@ -740,7 +750,7 @@ public partial class MainWindow : Window
         _caretMemory.Clear();
 
         ReloadAndFocus(chapter.Number);
-        UpdateSaveState(empty ? "пустая глава удалена" : "глава удалена");
+        UpdateSaveState(empty ? Loc.T("Status.EmptyChapterDeleted") : Loc.T("Status.ChapterDeleted"));
         ActiveEditor.Focus();
     }
 
@@ -1061,14 +1071,14 @@ public partial class MainWindow : Window
 
     private void UpdateButtonTooltips()
     {
-        PrevChapterButton.ToolTip = "Предыдущая глава — " + HotkeyMap.Label(HotkeyAction.ChapterPrevious) + " · " + GestureText(HotkeyAction.ChapterPrevious);
-        NextChapterButton.ToolTip = "Следующая глава; новая создаётся, если текущая последняя — " + GestureText(HotkeyAction.ChapterNext);
-        InsertChapterButton.ToolTip = "Вставить главу перед текущей или после — " + GestureText(HotkeyAction.InsertChapter);
-        ChapterListButton.ToolTip = "Список глав — " + GestureText(HotkeyAction.ChapterList);
-        DeleteChapterButton.ToolTip = "Удалить главу — " + GestureText(HotkeyAction.DeleteChapter);
-        PaginateButton.ToolTip = "Постраничный режим — " + GestureText(HotkeyAction.TogglePagination);
-        ExportButton.ToolTip = "Экспорт в FB2 — " + GestureText(HotkeyAction.Export);
-        SettingsButton.ToolTip = "Настройки — " + GestureText(HotkeyAction.Settings);
+        PrevChapterButton.ToolTip = Loc.T("Tip.PrevChapter", GestureText(HotkeyAction.ChapterPrevious));
+        NextChapterButton.ToolTip = Loc.T("Tip.NextChapter", GestureText(HotkeyAction.ChapterNext));
+        InsertChapterButton.ToolTip = Loc.T("Tip.InsertChapter", GestureText(HotkeyAction.InsertChapter));
+        ChapterListButton.ToolTip = Loc.T("Tip.ChapterList", GestureText(HotkeyAction.ChapterList));
+        DeleteChapterButton.ToolTip = Loc.T("Tip.DeleteChapter", GestureText(HotkeyAction.DeleteChapter));
+        PaginateButton.ToolTip = Loc.T("Tip.Pagination", GestureText(HotkeyAction.TogglePagination));
+        ExportButton.ToolTip = Loc.T("Tip.Export", GestureText(HotkeyAction.Export));
+        SettingsButton.ToolTip = Loc.T("Tip.Settings", GestureText(HotkeyAction.Settings));
     }
 
     private string GestureText(HotkeyAction action) => HotkeyMap.GestureFor(_settings.Hotkeys, action).Format();
@@ -1260,7 +1270,7 @@ public partial class MainWindow : Window
 
             _dirty = true;
             _lastEdit = DateTime.Now;
-            UpdateSaveState("печатается…");
+            UpdateSaveState(Loc.T("Status.Typing"));
 
             // перечитываем, сколько текста должно быть на текущей странице
             var appearance = Appearance();
@@ -1302,7 +1312,7 @@ public partial class MainWindow : Window
 
             SaveCurrentChapter();
             ShowPage(target, caretInPage);
-            UpdateSaveState(next ? "сохранено — ввод продолжен на новой странице" : "сохранено");
+            UpdateSaveState(next ? Loc.T("Status.SavedNewPage") : Loc.T("Status.SavedPlain"));
         }
         finally
         {
@@ -1354,7 +1364,7 @@ public partial class MainWindow : Window
     {
         if (!_settings.PaginateMode)
         {
-            UpdateSaveState("постраничный режим выключен");
+            UpdateSaveState(Loc.T("Status.PaginationOff"));
             return;
         }
 
@@ -1418,11 +1428,11 @@ public partial class MainWindow : Window
         }
         catch (Exception error)
         {
-            UpdateSaveState("не удалось скопировать: " + error.Message);
+            UpdateSaveState(Loc.T("Status.CopyFailed", error.Message));
             return false;
         }
 
-        UpdateSaveState("скопировано как HTML");
+        UpdateSaveState(Loc.T("Status.CopiedAsHtml"));
         return true;
     }
 
@@ -1471,7 +1481,7 @@ public partial class MainWindow : Window
             }
             catch (Exception)
             {
-                UpdateSaveState("форматирование недоступно");
+                UpdateSaveState(Loc.T("Status.FormattingUnavailable"));
                 return;
             }
         }
@@ -1479,7 +1489,7 @@ public partial class MainWindow : Window
         _dirty = true;
         _lastEdit = DateTime.Now;
 
-        if (!MarkersEnabled) UpdateSaveState("жирный/курсив виден только в редакторе");
+        if (!MarkersEnabled) UpdateSaveState(Loc.T("Status.MarkersEditorOnly"));
     }
 
     private void ChangeFontSize(double delta)
@@ -1512,7 +1522,7 @@ public partial class MainWindow : Window
         CommitEditorText();
         _dirty = true;
         _lastEdit = DateTime.Now;
-        UpdateSaveState("печатается…");
+        UpdateSaveState(Loc.T("Status.Typing"));
         UpdateStatus();
     }
 
@@ -1543,7 +1553,7 @@ public partial class MainWindow : Window
 
         if (_chapters.Count == 0)
         {
-            MessageBox.Show(this, "Книга пуста — экспортировать нечего.", "Экспорт FB2",
+            MessageBox.Show(this, Loc.T("Export.EmptyBook"), Loc.T("Export.Caption"),
                 MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
@@ -1563,11 +1573,11 @@ public partial class MainWindow : Window
             try
             {
                 Fb2Exporter.Export(options.OutputPath, _chapters, _book, _settings);
-                UpdateSaveState("экспортировано: " + Path.GetFileName(options.OutputPath));
+                UpdateSaveState(Loc.T("Status.Done", Path.GetFileName(options.OutputPath)));
             }
             catch (Exception error)
             {
-                MessageBox.Show(this, "Экспорт не удался: " + error.Message, "Экспорт FB2",
+                MessageBox.Show(this, Loc.T("Export.Failed", error.Message), Loc.T("Export.Caption"),
                     MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
@@ -1586,6 +1596,7 @@ public partial class MainWindow : Window
 
         _settings = window.ResultSettings;
         _book = window.ResultBook;
+        ApplyPendingLanguageDefault();
         _template = new ChapterTemplate(_book.ChapterTitleTemplate);
 
         // диалог уже записал выбранную папку в настройки: сравниваем с той, что окно реально открыло
@@ -1645,22 +1656,22 @@ public partial class MainWindow : Window
 
         if (chapter is null)
         {
-            ChapterInfoText.Text = "нет глав";
+            ChapterInfoText.Text = Loc.T("Status.NoChapters");
             WordsText.Text = "";
         }
         else
         {
             var title = chapter.ResolveTitle(_template, _book.TitleFromFirstLine);
-            ChapterInfoText.Text = $"глава {chapter.Number} из {_chapters.Count} · {title}";
+            ChapterInfoText.Text = Loc.T("Status.ChapterOf", chapter.Number, _chapters.Count, title);
 
             int words = chapter.WordCount;
-            WordsText.Text = $"{words} {ChapterTextTools.FormatWords(words)}";
+            WordsText.Text = $"{words} {Loc.WordUnit(words)}";
         }
 
         if (_settings.PaginateMode && _pages is not null && _pages.Pages.Count > 0)
         {
             PageText.Visibility = Visibility.Visible;
-            PageText.Text = $"страница {_pageIndex + 1} из {_pages.Pages.Count} · {_pages.LinesPerPage} строк на странице";
+            PageText.Text = Loc.T("Status.PageOf", _pageIndex + 1, _pages.Pages.Count, _pages.LinesPerPage);
         }
         else
         {
@@ -1669,15 +1680,15 @@ public partial class MainWindow : Window
         }
 
         var modes = new List<string>();
-        if (_fullscreen) modes.Add("полный экран (Esc — выйти)");
-        if (_settings.PaginateMode) modes.Add("постранично");
-        modes.Add($"автосохранение через {_settings.AutoSaveDelaySeconds} с");
+        if (_fullscreen) modes.Add(Loc.T("Status.Fullscreen"));
+        if (_settings.PaginateMode) modes.Add(Loc.T("Status.Paginated"));
+        modes.Add(Loc.T("Status.AutosaveIn", _settings.AutoSaveDelaySeconds));
         if (MarkersEnabled) modes.Add("Ctrl+B / Ctrl+I");
-        modes.Add("F11 — полный экран");
+        modes.Add(Loc.T("Status.F11Hint"));
         ModeText.Text = string.Join("   ·   ", modes);
 
         FolderText.Text = string.IsNullOrWhiteSpace(_settings.WorkingFolder)
-            ? "папка не выбрана"
+            ? Loc.T("Status.NoFolder")
             : _settings.WorkingFolder;
 
         // сообщение о перестройке файлов видно в строке статуса до первого сохранения

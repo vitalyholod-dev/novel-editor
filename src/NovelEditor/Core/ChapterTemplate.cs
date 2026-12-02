@@ -10,7 +10,9 @@ namespace NovelEditor.Core;
 /// </summary>
 public sealed class ChapterTemplate
 {
-    public const string DefaultTemplate = "Глава XXX";
+    /// <summary>Шаблон названия главы по умолчанию зависит от языка интерфейса
+    /// (Chapter XXX / Розділ XXX / Глава XXX).</summary>
+    public static string DefaultTemplate => Loc.DefaultChapterTemplate();
 
     private static readonly Regex TokenPattern = new("X{2,}|\\{n\\}", RegexOptions.Compiled);
 
@@ -42,7 +44,7 @@ public sealed class ChapterTemplate
             RegexOptions.Compiled | RegexOptions.CultureInvariant);
     }
 
-    public string Template { get; } = DefaultTemplate;
+    public string Template { get; }
     public string Prefix { get; }
     public string Suffix { get; }
     public int Digits { get; }

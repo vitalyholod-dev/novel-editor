@@ -22,8 +22,8 @@ public partial class InsertChapterDialog : Window
     {
         InitializeComponent();
 
-        TitleText.Text = $"Вставить пустую главу рядом с главой {current.Number} из {totalChapters}";
-        HintTextBlock.Text = "Нумерация и имена файлов последующих глав сдвинутся автоматически.";
+        TitleText.Text = Loc.T("Insert.Heading", current.Number, totalChapters);
+        HintTextBlock.Text = Loc.T("Insert.Hint");
     }
 
     private void OnBefore(object sender, RoutedEventArgs e)

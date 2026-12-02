@@ -26,5 +26,5 @@ public sealed class MarkdownMultiFileChapterStore : FilePerChapterStore
     }
 
     public override string Describe() =>
-        $"markdown, файл на главу ({ChapterFiles.ChapterFileName(1, Extension)})";
+        Loc.T("Store.DescribeMarkdownMulti", ChapterFiles.ChapterFileName(1, Extension));
 }

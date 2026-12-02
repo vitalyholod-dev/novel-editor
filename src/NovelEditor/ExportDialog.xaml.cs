@@ -25,10 +25,10 @@ public partial class ExportDialog : Window
                                   ?? options.FirstOrDefault();
 
         int words = chapters.Sum(c => c.WordCount);
-        SummaryText.Text = $"Глав: {chapters.Count} · слов: {words}";
+        SummaryText.Text = Loc.T("Export.Summary", chapters.Count, words);
 
         PathBox.Text = System.IO.Path.Combine(_workingFolder, Fb2Exporter.SuggestedFileName(TitleBox.Text));
-        PathHint.Text = "FB2 (FictionBook 2.0): заголовок главы, абзацы, **жирный** и *курсив* сохраняются как strong/emphasis.";
+        PathHint.Text = Loc.T("Export.FormatHint");
     }
 
     private static string SuggestedTitle(IReadOnlyList<Chapter> chapters)
@@ -49,8 +49,8 @@ public partial class ExportDialog : Window
     {
         var dialog = new Microsoft.Win32.SaveFileDialog
         {
-            Title = "Сохранить FB2",
-            Filter = "FictionBook (*.fb2)|*.fb2|Все файлы (*.*)|*.*",
+            Title = Loc.T("Export.SaveDialogTitle"),
+            Filter = Loc.T("Export.FileFilter"),
             DefaultExt = "fb2",
             AddExtension = true,
             FileName = Fb2Exporter.SuggestedFileName(TitleBox.Text)
@@ -73,7 +73,7 @@ public partial class ExportDialog : Window
 
         if (string.IsNullOrWhiteSpace(path))
         {
-            ValidationText.Text = "Укажите, куда сохранять файл.";
+            ValidationText.Text = Loc.T("Export.NeedPath");
             return;
         }
 

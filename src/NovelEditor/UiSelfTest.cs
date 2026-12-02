@@ -18,6 +18,9 @@ public static class UiSelfTest
     {
         try { Console.OutputEncoding = System.Text.Encoding.UTF8; } catch (Exception) { }
 
+        // Язык теста зафиксирован: проверяем не отдельные слова, а собранные строки.
+        Loc.SetLanguage(Loc.DefaultLanguageCode);
+
         int passed = 0;
         int failed = 0;
 
@@ -144,7 +147,7 @@ public static class UiSelfTest
                 && !File.Exists(Path.Combine(root, "Глава 001.txt")),
                 BookFiles(root));
             Check("окно: при открытии папки файлы книги перестроены",
-                !string.IsNullOrWhiteSpace(window.MigrationNote) && window.MigrationNote!.Contains("переименованы"),
+                !string.IsNullOrWhiteSpace(window.MigrationNote) && window.MigrationNote!.Contains("ch001"),
                 window.MigrationNote ?? "сообщения о перестройке нет");
             Check("окно: папка книги попала в недавно открытые",
                 window.GlobalSettings.RecentFolders.Any(f => string.Equals(f, root, StringComparison.OrdinalIgnoreCase)),
@@ -183,12 +186,12 @@ public static class UiSelfTest
 
             var list = new ChapterListWindow(window);
             var export = new ExportDialog(window.Book.Clone(), window.Chapters, root);
-            var settings = new SettingsWindow(service, window.GlobalSettings.Clone(), window.Book.Clone(), "проверка");
+            var settings = new SettingsWindow(service, window.GlobalSettings.Clone(), window.Book.Clone(), null);
             var insert = new InsertChapterDialog(window.Chapters[0], window.Chapters.Count);
             Check("окно: диалоги собираются", list is not null && export is not null && settings is not null);
             Check("окно: диалог вставки главы собирается",
-                insert.TitleForTest.Contains("главой 1", StringComparison.OrdinalIgnoreCase)
-                && insert.HintForTest.Contains("сдвинутся", StringComparison.OrdinalIgnoreCase),
+                insert.TitleForTest == Loc.T("Insert.Heading", window.Chapters[0].Number, window.Chapters.Count)
+                && insert.HintForTest == Loc.T("Insert.Hint"),
                 insert.TitleForTest + " | " + insert.HintForTest);
             GC.KeepAlive(list);
             GC.KeepAlive(export);
@@ -244,7 +247,11 @@ public static class UiSelfTest
 
             Check("окно: страницы покрывают главу без разрывов", noGaps, $"срезов: {slices.Count}");
             Check("окно: страницы в общей строке статуса",
-                window.PageIndicatorText.Contains("страница") && window.PageIndicatorText.Contains("из"),
+                !string.IsNullOrWhiteSpace(window.PageIndicatorText)
+                && window.PageIndicatorText.StartsWith(Loc.T("Status.PageOf").Split('{')[0], StringComparison.Ordinal)
+                && window.PageIndicatorText.Contains((window.PageIndex + 1).ToString())
+                && window.PageIndicatorText.Contains(window.PageCount.ToString())
+                && !window.PageIndicatorText.Contains("{0}"),
                 window.PageIndicatorText);
 
             // Автосохранение хранит не только текст: главу, страницу и позицию курсора.
@@ -313,22 +320,22 @@ public static class UiSelfTest
 
             window.SimulatePointerIdle();
             Check("окно: панель навигации прячется в покое", !window.NavigationPanelVisible);
-            SaveShot(window, Path.Combine(shotDir, "01-режим-письма.png"));
+            SaveShot(window, Path.Combine(shotDir, "01-writing-mode.png"));
 
             window.RevealNavigationPanel();
             Check("окно: панель навигации по движению мыши", window.NavigationPanelVisible);
-            SaveShot(window, Path.Combine(shotDir, "02-панель-навигации.png"));
+            SaveShot(window, Path.Combine(shotDir, "02-navigation-panel.png"));
 
             window.SetFullscreenMode(true);
             window.RevealNavigationPanel();
-            SaveShot(window, Path.Combine(shotDir, "03-полноэкранный.png"));
+            SaveShot(window, Path.Combine(shotDir, "03-fullscreen.png"));
             window.SetFullscreenMode(false);
 
             window.GoToChapter(0);
             window.TogglePaginationMode();
             window.RevealNavigationPanel();
             Check("окно: длинная глава разбита на страницы", window.PageCount >= 2, $"страниц: {window.PageCount}");
-            SaveShot(window, Path.Combine(shotDir, "04-постраничный.png"));
+            SaveShot(window, Path.Combine(shotDir, "04-paginated.png"));
             window.TogglePaginationMode();
             Check("окно: обычный редактор после снимков", !window.IsPaginated && !window.IsFullscreen);
 
@@ -336,12 +343,12 @@ public static class UiSelfTest
             settings.Show();
             insert.Show();
             window.Dispatcher.Invoke(() => { }, DispatcherPriority.Loaded);
-            SaveShot(list, Path.Combine(shotDir, "05-список-глав.png"));
-            SaveShot(settings, Path.Combine(shotDir, "06-настройки.png"));
+            SaveShot(list, Path.Combine(shotDir, "05-chapter-list.png"));
+            SaveShot(settings, Path.Combine(shotDir, "06-settings.png"));
             settings.ScrollSettingsForTest();
             window.Dispatcher.Invoke(() => { }, DispatcherPriority.Loaded);
-            SaveShot(settings, Path.Combine(shotDir, "07-настройки-режимы.png"));
-            SaveShot((FrameworkElement)insert.Content, Path.Combine(shotDir, "08-вставка-главы.png"));
+            SaveShot(settings, Path.Combine(shotDir, "07-settings-modes.png"));
+            SaveShot((FrameworkElement)insert.Content, Path.Combine(shotDir, "08-insert-chapter.png"));
             list.Close();
             settings.Close();
             insert.Close();
@@ -388,7 +395,7 @@ public static class UiSelfTest
             try { Directory.Delete(root, true); } catch (Exception) { }
         }
 
-        Console.WriteLine($"Итого: {passed} ok, {failed} failed");
+        Console.WriteLine(Loc.T("Check.Summary", passed, failed));
         return failed == 0 ? 0 : 1;
     }
 }

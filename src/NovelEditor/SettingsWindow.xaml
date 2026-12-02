@@ -1,7 +1,7 @@
 <Window x:Class="NovelEditor.SettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Настройки NovelEditor"
+        Title="{DynamicResource Settings.WindowTitle}"
         Width="1020" Height="720"
         MinWidth="720" MinHeight="420"
         WindowStartupLocation="CenterOwner"
@@ -30,13 +30,16 @@
 
                     <Border Style="{StaticResource GroupBoxStyle}">
                         <StackPanel>
-                            <TextBlock Text="Папка книги" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                            <TextBlock Text="{DynamicResource Settings.LanguageGroup}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                <ComboBox x:Name="LanguageCombo" MinWidth="240" HorizontalAlignment="Left" Margin="0,0,0,6" SelectionChanged="OnLanguageChanged"/>
+                <TextBlock Text="{DynamicResource Settings.LanguageHint}" Style="{StaticResource HintText}" Margin="0,0,0,12"/>
+                <TextBlock Text="{DynamicResource Settings.FolderGroup}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,6"/>
                             <DockPanel LastChildFill="True">
                                 <Button x:Name="ChooseFolderButton" DockPanel.Dock="Right" Style="{StaticResource FlatButton}"
-                                        Content="Выбрать папку…" Margin="8,0,0,0" Click="OnChooseFolder"/>
+                                        Content="{DynamicResource Settings.ChooseFolder}" Margin="8,0,0,0" Click="OnChooseFolder"/>
                                 <TextBox x:Name="FolderBox" Style="{StaticResource FieldBox}" IsReadOnly="True"/>
                             </DockPanel>
-                            <TextBlock Text="Недавние:" Style="{StaticResource HintText}" Margin="0,8,0,2"/>
+                            <TextBlock Text="{DynamicResource Settings.Recent}" Style="{StaticResource HintText}" Margin="0,8,0,2"/>
                             <ComboBox x:Name="RecentFolders" SelectionChanged="OnRecentFolderSelected"/>
                             <TextBlock x:Name="InspectorText" TextWrapping="Wrap" Margin="0,8,0,0" FontSize="12"/>
                         </StackPanel>
@@ -44,54 +47,54 @@
 
                     <Border Style="{StaticResource GroupBoxStyle}">
                         <StackPanel>
-                            <TextBlock Text="Формат и главы" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                            <TextBlock Text="{DynamicResource Settings.ChaptersGroup}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,6"/>
 
                             <DockPanel LastChildFill="True" Margin="0,0,0,6">
-                                <TextBlock Text="Текст:" Style="{StaticResource LabelText}" DockPanel.Dock="Left"/>
+                                <TextBlock Text="{DynamicResource Settings.FormatLabel}" Style="{StaticResource LabelText}" DockPanel.Dock="Left"/>
                                 <ComboBox x:Name="FormatCombo" SelectionChanged="OnFormatChanged">
-                                    <ComboBoxItem Content="plain text (.txt)"/>
-                                    <ComboBoxItem Content="markdown (.md)"/>
+                                    <ComboBoxItem Content="{DynamicResource Settings.FormatPlain}"/>
+                                    <ComboBoxItem Content="{DynamicResource Settings.FormatMarkdown}"/>
                                 </ComboBox>
                             </DockPanel>
 
                             <DockPanel x:Name="LayoutRow" LastChildFill="True" Margin="0,0,0,6">
-                                <TextBlock Text="Файлов:" Style="{StaticResource LabelText}" DockPanel.Dock="Left"/>
+                                <TextBlock Text="{DynamicResource Settings.LayoutLabel}" Style="{StaticResource LabelText}" DockPanel.Dock="Left"/>
                                 <ComboBox x:Name="LayoutCombo" SelectionChanged="OnInspectorRefresh">
-                                    <ComboBoxItem Content="один файл на книгу"/>
-                                    <ComboBoxItem Content="отдельный файл на главу"/>
+                                    <ComboBoxItem Content="{DynamicResource Settings.LayoutSingle}"/>
+                                    <ComboBoxItem Content="{DynamicResource Settings.LayoutMulti}"/>
                                 </ComboBox>
                             </DockPanel>
 
                             <DockPanel LastChildFill="True" Margin="0,0,0,6">
-                                <TextBlock Text="Шаблон:" Style="{StaticResource LabelText}" DockPanel.Dock="Left"/>
+                                <TextBlock Text="{DynamicResource Settings.TemplateLabel}" Style="{StaticResource LabelText}" DockPanel.Dock="Left"/>
                                 <TextBox x:Name="TemplateBox" Style="{StaticResource FieldBox}" TextChanged="OnTemplateChanged"/>
                             </DockPanel>
                             <TextBlock x:Name="TemplateHelp" Style="{StaticResource HintText}" TextWrapping="Wrap"
-                                       Text="Имена файлов глав всегда простые: ch001.txt, ch002.txt, ch001.md или один файл book.md. Шаблон (XXX или {n}) на них не влияет: он нужен только для списка глав и для экспорта в FB2. Пример: «Глава XXX» → Глава 001."/>
+                                       Text="{DynamicResource Settings.TemplateHelpIntro}"/>
                             <CheckBox x:Name="TitleFromFirstLineCheck" Style="{StaticResource CheckField}" Margin="0,6,0,0"
-                                      Content="Брать название главы из первой строки текста" Checked="OnInspectorRefresh" Unchecked="OnInspectorRefresh"/>
+                                      Content="{DynamicResource Settings.TitleFromFirstLine}" Checked="OnInspectorRefresh" Unchecked="OnInspectorRefresh"/>
                             <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,4,0,0"
-                                       Text="Эта галка тоже влияет только на список глав и на экспорт в FB2: в файле главы остаётся весь текст как есть."/>
+                                       Text="{DynamicResource Settings.TitleFromFirstLineHint}"/>
                             <TextBlock x:Name="MarkersNote" Style="{StaticResource HintText}" Margin="0,6,0,0"/>
                         </StackPanel>
                     </Border>
 
                     <Border Style="{StaticResource GroupBoxStyle}">
                         <StackPanel>
-                            <TextBlock Text="Экспорт в FB2" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                            <TextBlock Text="{DynamicResource Settings.ExportGroup}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,6"/>
                             <DockPanel LastChildFill="True" Margin="0,0,0,6">
-                                <TextBlock Text="Автор:" Style="{StaticResource LabelText}" DockPanel.Dock="Left"/>
+                                <TextBlock Text="{DynamicResource Export.Author}" Style="{StaticResource LabelText}" DockPanel.Dock="Left"/>
                                 <TextBox x:Name="AuthorBox" Style="{StaticResource FieldBox}"/>
                             </DockPanel>
                             <DockPanel LastChildFill="True" Margin="0,0,0,6">
-                                <TextBlock Text="Название:" Style="{StaticResource LabelText}" DockPanel.Dock="Left"/>
+                                <TextBlock Text="{DynamicResource Export.BookTitle}" Style="{StaticResource LabelText}" DockPanel.Dock="Left"/>
                                 <TextBox x:Name="TitleBox" Style="{StaticResource FieldBox}"/>
                             </DockPanel>
                             <DockPanel LastChildFill="True" Margin="0,0,0,6">
-                                <TextBlock Text="Жанр:" Style="{StaticResource LabelText}" DockPanel.Dock="Left"/>
+                                <TextBlock Text="{DynamicResource Export.Genre}" Style="{StaticResource LabelText}" DockPanel.Dock="Left"/>
                                 <ComboBox x:Name="GenreCombo" DisplayMemberPath="Label"/>
                             </DockPanel>
-                            <TextBlock Text="Аннотация:" Style="{StaticResource LabelText}" Margin="0,0,0,4"/>
+                            <TextBlock Text="{DynamicResource Export.Annotation}" Style="{StaticResource LabelText}" Margin="0,0,0,4"/>
                             <TextBox x:Name="AnnotationBox" Style="{StaticResource FieldBox}" Height="86"
                                      AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
                         </StackPanel>
@@ -102,50 +105,50 @@
 
                     <Border Style="{StaticResource GroupBoxStyle}">
                         <StackPanel>
-                            <TextBlock Text="Вид текста" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                            <TextBlock Text="{DynamicResource Settings.AppearanceGroup}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,6"/>
                             <DockPanel LastChildFill="True" Margin="0,0,0,6">
-                                <TextBlock Text="Шрифт:" Style="{StaticResource LabelText}" DockPanel.Dock="Left"/>
+                                <TextBlock Text="{DynamicResource Settings.FontLabel}" Style="{StaticResource LabelText}" DockPanel.Dock="Left"/>
                                 <ComboBox x:Name="FontCombo" IsEditable="True"/>
                             </DockPanel>
                             <UniformGrid Columns="3">
                                 <StackPanel Margin="0,0,6,0">
-                                    <TextBlock Text="Размер" Style="{StaticResource HintText}"/>
+                                    <TextBlock Text="{DynamicResource Settings.FontSizeHint}" Style="{StaticResource HintText}"/>
                                     <TextBox x:Name="SizeBox" Style="{StaticResource FieldBox}"/>
                                 </StackPanel>
                                 <StackPanel Margin="0,0,6,0">
-                                    <TextBlock Text="Абзац (знаков)" Style="{StaticResource HintText}"/>
+                                    <TextBlock Text="{DynamicResource Settings.IndentHint}" Style="{StaticResource HintText}"/>
                                     <TextBox x:Name="IndentBox" Style="{StaticResource FieldBox}"/>
                                 </StackPanel>
                                 <StackPanel>
-                                    <TextBlock Text="Интервал" Style="{StaticResource HintText}"/>
+                                    <TextBlock Text="{DynamicResource Settings.SpacingHint}" Style="{StaticResource HintText}"/>
                                     <TextBox x:Name="SpacingBox" Style="{StaticResource FieldBox}"/>
                                 </StackPanel>
                             </UniformGrid>
-                            <TextBlock Text="Ширина колонки ввода (доля экрана)" Style="{StaticResource HintText}" Margin="0,8,0,2"/>
+                            <TextBlock Text="{DynamicResource Settings.ColumnWidthHint}" Style="{StaticResource HintText}" Margin="0,8,0,2"/>
                             <DockPanel LastChildFill="True">
                                 <TextBlock x:Name="WidthLabel" Style="{StaticResource LabelText}" DockPanel.Dock="Right" MinWidth="42"/>
                                 <Slider x:Name="WidthSlider" Minimum="10" Maximum="90" TickFrequency="5"
                                         IsSnapToTickEnabled="False" ValueChanged="OnWidthChanged"/>
                             </DockPanel>
-                            <TextBlock Text="Высота колонки ввода (доля окна)" Style="{StaticResource HintText}" Margin="0,6,0,2"/>
+                            <TextBlock Text="{DynamicResource Settings.ColumnHeightHint}" Style="{StaticResource HintText}" Margin="0,6,0,2"/>
                             <DockPanel LastChildFill="True">
                                 <TextBlock x:Name="HeightLabel" Style="{StaticResource LabelText}" DockPanel.Dock="Right" MinWidth="42"/>
                                 <Slider x:Name="HeightSlider" Minimum="35" Maximum="100" TickFrequency="5"
                                         IsSnapToTickEnabled="False" ValueChanged="OnHeightChanged"/>
                             </DockPanel>
                             <CheckBox x:Name="HideStatusBarCheck" Style="{StaticResource CheckField}" Margin="0,8,0,0"
-                                      Content="Скрывать строку статуса"/>
+                                      Content="{DynamicResource Settings.HideStatusBar}"/>
                             <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,4,0,0"
-                                       Text="Отступ абзаца и интервал видны только в редакторе — в файл они не записываются."/>
+                                       Text="{DynamicResource Settings.IndentVisualHint}"/>
                         </StackPanel>
                     </Border>
 
                     <Border Style="{StaticResource GroupBoxStyle}">
                         <StackPanel>
-                            <TextBlock Text="Фон" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                            <TextBlock Text="{DynamicResource Settings.BackgroundGroup}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,6"/>
                             <UniformGrid Columns="2" Margin="0,0,0,6">
                                 <StackPanel Margin="0,0,8,0">
-                                    <TextBlock Text="Цвет фона" Style="{StaticResource HintText}"/>
+                                    <TextBlock Text="{DynamicResource Settings.BackgroundColorHint}" Style="{StaticResource HintText}"/>
                                     <DockPanel LastChildFill="True">
                                         <Border x:Name="BackgroundPreview" Width="26" Height="20" Margin="8,0,0,0" DockPanel.Dock="Right"
                                                 BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="1"/>
@@ -153,7 +156,7 @@
                                     </DockPanel>
                                 </StackPanel>
                                 <StackPanel>
-                                    <TextBlock Text="Цвет текста" Style="{StaticResource HintText}"/>
+                                    <TextBlock Text="{DynamicResource Settings.TextColorHint}" Style="{StaticResource HintText}"/>
                                     <DockPanel LastChildFill="True">
                                         <Border x:Name="TextPreview" Width="26" Height="20" Margin="8,0,0,0" DockPanel.Dock="Right"
                                                 BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="1"/>
@@ -161,60 +164,60 @@
                                     </DockPanel>
                                 </StackPanel>
                             </UniformGrid>
-                            <TextBlock Text="Картинка в фон:" Style="{StaticResource HintText}" Margin="0,0,0,2"/>
+                            <TextBlock Text="{DynamicResource Settings.BackgroundImageLabel}" Style="{StaticResource HintText}" Margin="0,0,0,2"/>
                             <TextBlock x:Name="BackgroundImageText" Style="{StaticResource LabelText}" Margin="0,0,0,4"
                                        TextTrimming="CharacterEllipsis"/>
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,0,0,6">
-                                <Button Style="{StaticResource FlatButton}" Content="файл…" MinWidth="86" Click="OnChooseBackgroundImage"/>
-                                <Button Style="{StaticResource FlatButton}" Content="бамбук" MinWidth="72" Margin="6,0,0,0" Click="OnDefaultBackgroundImage"/>
-                                <Button Style="{StaticResource FlatButton}" Content="нет" MinWidth="56" Margin="6,0,0,0" Click="OnClearBackgroundImage"/>
+                                <Button Style="{StaticResource FlatButton}" Content="{DynamicResource Settings.PickImage}" MinWidth="86" Click="OnChooseBackgroundImage"/>
+                                <Button Style="{StaticResource FlatButton}" Content="{DynamicResource Settings.PickDefaultImage}" MinWidth="72" Margin="6,0,0,0" Click="OnDefaultBackgroundImage"/>
+                                <Button Style="{StaticResource FlatButton}" Content="{DynamicResource Settings.ClearImage}" MinWidth="56" Margin="6,0,0,0" Click="OnClearBackgroundImage"/>
                             </StackPanel>
-                            <TextBlock Text="Прозрачность картинки" Style="{StaticResource HintText}" Margin="0,0,0,2"/>
+                            <TextBlock Text="{DynamicResource Settings.ImageOpacityHint}" Style="{StaticResource HintText}" Margin="0,0,0,2"/>
                             <DockPanel LastChildFill="True">
                                 <TextBlock x:Name="BackgroundOpacityLabel" Style="{StaticResource LabelText}" DockPanel.Dock="Right" MinWidth="42"/>
                                 <Slider x:Name="BackgroundOpacitySlider" Minimum="5" Maximum="100" TickFrequency="5"
                                         IsSnapToTickEnabled="False" ValueChanged="OnBackgroundSliderChanged"/>
                             </DockPanel>
                             <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,4,0,0"
-                                       Text="Рисунок по умолчанию — заросли бамбука справа внизу, в цвет фона, но темнее оттенком. Своя картинка растягивается на всё окно."/>
+                                       Text="{DynamicResource Settings.BackgroundHint}"/>
                         </StackPanel>
                     </Border>
 
                     <Border Style="{StaticResource GroupBoxStyle}">
                         <StackPanel>
-                            <TextBlock Text="Сохранение" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                            <TextBlock Text="{DynamicResource Settings.SaveGroup}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,6"/>
                             <DockPanel LastChildFill="True" Margin="0,0,0,6">
-                                <TextBlock Text="пауза после последнего символа, сек:" Style="{StaticResource LabelText}"
+                                <TextBlock Text="{DynamicResource Settings.AutosaveDelayLabel}" Style="{StaticResource LabelText}"
                                            DockPanel.Dock="Left" Margin="0,0,6,0"/>
                                 <TextBox x:Name="AutoSaveDelayBox" Style="{StaticResource FieldBox}" Width="60" HorizontalAlignment="Left"/>
                             </DockPanel>
                             <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,0,0,6"
-                                       Text="Автосохранение включено всегда: главы сохраняются сами, настраивается только пауза."/>
+                                       Text="{DynamicResource Settings.AutosaveAlwaysHint}"/>
                             <CheckBox x:Name="HideCursorCheck" Style="{StaticResource CheckField}"
-                                      Content="Прятать курсор мыши, когда она неподвижна"/>
+                                      Content="{DynamicResource Settings.HideCursor}"/>
                         </StackPanel>
                     </Border>
 
                     <Border Style="{StaticResource GroupBoxStyle}">
                         <StackPanel>
-                            <TextBlock Text="Постраничный режим" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                            <TextBlock Text="{DynamicResource Settings.PaginationGroup}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,6"/>
                             <CheckBox x:Name="PaginateCheck" Style="{StaticResource CheckField}"
-                                      Content="Без полосы прокрутки: одна страница за раз" Margin="0,0,0,6"
+                                      Content="{DynamicResource Settings.PaginationCheck}" Margin="0,0,0,6"
                                       Checked="OnInspectorRefresh" Unchecked="OnInspectorRefresh"/>
                             <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap"
-                                       Text="Страница равна размеру колонки ввода: визуально режим неотличим от обычного. Когда строка не помещается, глава сохраняется и ввод продолжается от верха следующей страницы. Номера страниц — в общей строке статуса."/>
+                                       Text="{DynamicResource Settings.PaginationHint}"/>
                         </StackPanel>
                     </Border>
 
                     <Border Style="{StaticResource GroupBoxStyle}">
                         <StackPanel>
                             <DockPanel LastChildFill="False" Margin="0,0,0,6">
-                                <TextBlock Text="Горячие клавиши" FontSize="14" FontWeight="SemiBold" DockPanel.Dock="Left"/>
+                                <TextBlock Text="{DynamicResource Settings.HotkeysGroup}" FontSize="14" FontWeight="SemiBold" DockPanel.Dock="Left"/>
                                 <Button x:Name="ResetHotkeysButton" DockPanel.Dock="Right" Style="{StaticResource FlatButton}"
-                                        MinWidth="70" Content="Сбросить" Click="OnResetHotkeys"/>
+                                        MinWidth="70" Content="{DynamicResource Settings.ResetHotkeys}" Click="OnResetHotkeys"/>
                             </DockPanel>
                             <CheckBox x:Name="CaptureCheck" Style="{StaticResource CheckField}" Margin="0,0,0,6"
-                                      Content="Назначить клавишу: выберите строку и нажмите комбинацию"
+                                      Content="{DynamicResource Settings.CaptureCheck}"
                                       Checked="OnCaptureToggled" Unchecked="OnCaptureToggled"/>
                             <StackPanel x:Name="HotkeyPanel"/>
                             <TextBlock x:Name="HotkeyHint" Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,6,0,0"/>
@@ -226,8 +229,8 @@
 
         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
             <TextBlock x:Name="ValidationText" Style="{StaticResource HintText}" Margin="0,0,16,0" VerticalAlignment="Center"/>
-            <Button x:Name="OkButton" Style="{StaticResource FlatButton}" Content="Применить" IsDefault="True" Click="OnOk"/>
-            <Button x:Name="CancelButton" Style="{StaticResource FlatButton}" Content="Отмена" IsCancel="True" Margin="8,0,0,0" Click="OnCancel"/>
+            <Button x:Name="OkButton" Style="{StaticResource FlatButton}" Content="{DynamicResource Settings.Apply}" IsDefault="True" Click="OnOk"/>
+            <Button x:Name="CancelButton" Style="{StaticResource FlatButton}" Content="{DynamicResource Common.Cancel}" IsCancel="True" Margin="8,0,0,0" Click="OnCancel"/>
         </StackPanel>
     </Grid>
 </Window>

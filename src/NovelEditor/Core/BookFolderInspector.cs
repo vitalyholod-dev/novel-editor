@@ -22,13 +22,13 @@ public static class BookFolderInspector
 
         if (string.IsNullOrWhiteSpace(folder))
         {
-            issues.Add(new FolderIssue(IssueSeverity.Error, "Рабочая папка не выбрана."));
+            issues.Add(new FolderIssue(IssueSeverity.Error, Loc.T("Inspect.NoFolder")));
             return issues;
         }
 
         if (!Directory.Exists(folder))
         {
-            issues.Add(new FolderIssue(IssueSeverity.Error, $"Папка не существует: {folder}"));
+            issues.Add(new FolderIssue(IssueSeverity.Error, Loc.T("Inspect.FolderMissing", folder)));
             return issues;
         }
 
@@ -50,7 +50,7 @@ public static class BookFolderInspector
 
         if (settings.HasMarker(folder))
         {
-            issues.Add(new FolderIssue(IssueSeverity.Info, "Папка помечена как книга NovelEditor (.novel-editor)."));
+            issues.Add(new FolderIssue(IssueSeverity.Info, Loc.T("Inspect.Marked")));
         }
 
         // Смешанные форматы — почти всегда две разные книги в одной папке.
@@ -58,7 +58,7 @@ public static class BookFolderInspector
         {
             issues.Add(new FolderIssue(
                 IssueSeverity.Error,
-                $"В папке лежат и .txt ({textFiles.Count}), и .md ({markdownFiles.Count}) файлы — похоже, здесь две книги разных форматов. Выберите папку одной книги."));
+                Loc.T("Inspect.TwoFormats", textFiles.Count, markdownFiles.Count)));
         }
 
         var bookFiles = markdownFiles.Where(ChapterFiles.IsBookFile).ToList();
@@ -71,7 +71,7 @@ public static class BookFolderInspector
                 {
                     issues.Add(new FolderIssue(
                         IssueSeverity.Error,
-                        $"Формат «plain text», но в папке есть Markdown-файлы ({markdownFiles.Count}). Либо смените формат, либо уберите .md."));
+                        Loc.T("Inspect.PlainButMd", markdownFiles.Count)));
                 }
 
                 AddChapterNamingIssues(issues, textFiles, template, ".txt");
@@ -82,14 +82,14 @@ public static class BookFolderInspector
                 {
                     issues.Add(new FolderIssue(
                         IssueSeverity.Error,
-                        $"Формат «markdown», но в папке есть .txt-файлы ({textFiles.Count}) — это похоже на plain text книгу."));
+                        Loc.T("Inspect.MdButTxt", textFiles.Count)));
                 }
 
                 if (bookFiles.Count > 0)
                 {
                     issues.Add(new FolderIssue(
                         IssueSeverity.Error,
-                        $"В папке лежат {bookFiles.Count} файла(ов) {ChapterFiles.BookFileName} — это режим «один файл». Переключите раскладку или выберите другую папку."));
+                        Loc.T("Inspect.SingleModeBookFiles", bookFiles.Count, ChapterFiles.BookFileName)));
                 }
 
                 AddChapterNamingIssues(issues, chapterFiles, template, ".md");
@@ -100,40 +100,40 @@ public static class BookFolderInspector
                 {
                     issues.Add(new FolderIssue(
                         IssueSeverity.Error,
-                        $"Формат «markdown, один файл», но в папке есть .txt-файлы ({textFiles.Count})."));
+                        Loc.T("Inspect.SingleButTxt", textFiles.Count)));
                 }
 
                 if (bookFiles.Count > 1)
                 {
                     issues.Add(new FolderIssue(
                         IssueSeverity.Error,
-                        $"В папке {bookFiles.Count} файлов {ChapterFiles.BookFileName}: оставьте один."));
+                        Loc.T("Inspect.DuplicateBookFiles", bookFiles.Count, ChapterFiles.BookFileName)));
                 }
                 else if (bookFiles.Count == 1 && chapterFiles.Count > 0)
                 {
                     issues.Add(new FolderIssue(
                         IssueSeverity.Error,
-                        $"В папке лежат {ChapterFiles.BookFileName} и отдельные файлы глав: {Join(chapterFiles.Select(Path.GetFileName))}. Оставьте что-то одно."));
+                        Loc.T("Inspect.BookFilePlusChapters", ChapterFiles.BookFileName, Join(chapterFiles.Select(Path.GetFileName)))));
                 }
                 else if (bookFiles.Count == 1)
                 {
-                    issues.Add(new FolderIssue(IssueSeverity.Info, $"Книга в одном файле: {ChapterFiles.BookFileName}."));
+                    issues.Add(new FolderIssue(IssueSeverity.Info, Loc.T("Inspect.SingleFileInfo", ChapterFiles.BookFileName)));
                 }
                 else if (chapterFiles.Count > 0)
                 {
                     issues.Add(new FolderIssue(
                         IssueSeverity.Warning,
-                        $"Режим «один файл»: отдельные файлы глав ({Join(chapterFiles.Select(Path.GetFileName))}) будут собраны в {ChapterFiles.BookFileName}."));
+                        Loc.T("Inspect.WillMerge", Join(chapterFiles.Select(Path.GetFileName)), ChapterFiles.BookFileName)));
                 }
                 else if (markdownFiles.Count == 1)
                 {
                     issues.Add(new FolderIssue(
                         IssueSeverity.Warning,
-                        $"Файл книги должен называться {ChapterFiles.BookFileName}, сейчас «{Path.GetFileName(markdownFiles[0])}»."));
+                        Loc.T("Inspect.BookFileName", ChapterFiles.BookFileName, Path.GetFileName(markdownFiles[0]))));
                 }
                 else
                 {
-                    issues.Add(new FolderIssue(IssueSeverity.Info, $"Новая книга: {ChapterFiles.BookFileName} будет создан при первом сохранении."));
+                    issues.Add(new FolderIssue(IssueSeverity.Info, Loc.T("Inspect.NewBookSingle", ChapterFiles.BookFileName)));
                 }
 
                 break;
@@ -153,26 +153,26 @@ public static class BookFolderInspector
         {
             issues.Add(new FolderIssue(
                 IssueSeverity.Error,
-                $"В подпапках лежат текстовые файлы ({Join(foreignDirectories.Select(Path.GetFileName))}) — в одной папке несколько книг. Выберите подпапку одной книги."));
+                Loc.T("Inspect.Subfolders", Join(foreignDirectories.Select(Path.GetFileName)))));
         }
 
         if (unknownFiles.Count > 0)
         {
             issues.Add(new FolderIssue(
                 IssueSeverity.Warning,
-                $"Файлы другого типа будут игнорироваться: {Join(unknownFiles.Select(Path.GetFileName))}"));
+                Loc.T("Inspect.IgnoredFiles", Join(unknownFiles.Select(Path.GetFileName)))));
         }
 
         if (!ChapterTemplate.IsValid(book.ChapterTitleTemplate))
         {
             issues.Add(new FolderIssue(
                 IssueSeverity.Warning,
-                $"В шаблоне «{book.ChapterTitleTemplate}» нет токена номера (XXX или {{n}}) — он используется только при экспорте в FB2."));
+                Loc.T("Inspect.TemplateNoToken", book.ChapterTitleTemplate)));
         }
 
         if (issues.Count == 0)
         {
-            issues.Add(new FolderIssue(IssueSeverity.Info, "Папка подходит: одна книга, препятствий нет."));
+            issues.Add(new FolderIssue(IssueSeverity.Info, Loc.T("Inspect.FolderOk")));
         }
 
         return issues;
@@ -183,7 +183,7 @@ public static class BookFolderInspector
     {
         if (files.Count == 0)
         {
-            issues.Add(new FolderIssue(IssueSeverity.Info, $"Новая книга: будет создан {ChapterFiles.ChapterFileName(1, extension)}."));
+            issues.Add(new FolderIssue(IssueSeverity.Info, Loc.T("Inspect.NewBookChapter", ChapterFiles.ChapterFileName(1, extension))));
             return;
         }
 
@@ -194,7 +194,7 @@ public static class BookFolderInspector
         {
             issues.Add(new FolderIssue(
                 IssueSeverity.Warning,
-                $"{foreign.Count} файл(ов) {extension} не похожи на главы ({ChapterFiles.ChapterBase(1)}{extension}) и не будут считаться главами: {Join(foreign)}"));
+                Loc.T("Inspect.NotChapters", foreign.Count, extension, ChapterFiles.ChapterBase(1) + extension, Join(foreign))));
         }
 
         var legacy = names.Where(name => !ChapterFiles.IsCanonical(name!)).ToList();
@@ -202,7 +202,7 @@ public static class BookFolderInspector
         {
             issues.Add(new FolderIssue(
                 IssueSeverity.Info,
-                $"{legacy.Count} файл(ов) будут переименованы в {ChapterFiles.ChapterBase(1)}{extension}: {Join(legacy)}"));
+                Loc.T("Inspect.WillRename", legacy.Count, ChapterFiles.ChapterBase(1) + extension, Join(legacy))));
         }
     }
 

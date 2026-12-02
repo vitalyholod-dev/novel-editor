@@ -1,7 +1,7 @@
 <Window x:Class="NovelEditor.ExportDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Экспорт в FB2"
+        Title="{DynamicResource Export.WindowTitle}"
         Width="560" Height="470"
         MinWidth="460" MinHeight="360"
         WindowStartupLocation="CenterOwner"
@@ -21,21 +21,21 @@
                     <TextBlock x:Name="SummaryText" Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
 
                     <DockPanel LastChildFill="True" Margin="0,0,0,6">
-                        <TextBlock Text="Автор:" Style="{StaticResource LabelText}" DockPanel.Dock="Left"/>
+                        <TextBlock Text="{DynamicResource Export.Author}" Style="{StaticResource LabelText}" DockPanel.Dock="Left"/>
                         <TextBox x:Name="AuthorBox" Style="{StaticResource FieldBox}"/>
                     </DockPanel>
 
                     <DockPanel LastChildFill="True" Margin="0,0,0,6">
-                        <TextBlock Text="Название:" Style="{StaticResource LabelText}" DockPanel.Dock="Left"/>
+                        <TextBlock Text="{DynamicResource Export.BookTitle}" Style="{StaticResource LabelText}" DockPanel.Dock="Left"/>
                         <TextBox x:Name="TitleBox" Style="{StaticResource FieldBox}"/>
                     </DockPanel>
 
                     <DockPanel LastChildFill="True" Margin="0,0,0,6">
-                        <TextBlock Text="Жанр:" Style="{StaticResource LabelText}" DockPanel.Dock="Left"/>
+                        <TextBlock Text="{DynamicResource Export.Genre}" Style="{StaticResource LabelText}" DockPanel.Dock="Left"/>
                         <ComboBox x:Name="GenreCombo" DisplayMemberPath="Label"/>
                     </DockPanel>
 
-                    <TextBlock Text="Аннотация:" Style="{StaticResource LabelText}" Margin="0,0,0,4"/>
+                    <TextBlock Text="{DynamicResource Export.Annotation}" Style="{StaticResource LabelText}" Margin="0,0,0,4"/>
                     <TextBox x:Name="AnnotationBox" Style="{StaticResource FieldBox}" Height="110"
                              AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
                 </StackPanel>
@@ -43,10 +43,10 @@
 
             <Border Style="{StaticResource GroupBoxStyle}">
                 <StackPanel>
-                    <TextBlock Text="Куда сохранить" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                    <TextBlock Text="{DynamicResource Export.Destination}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,6"/>
                     <DockPanel LastChildFill="True">
                         <Button x:Name="BrowseButton" DockPanel.Dock="Right" Style="{StaticResource FlatButton}"
-                                Content="Обзор…" Margin="8,0,0,0" Click="OnBrowse"/>
+                                Content="{DynamicResource Export.Browse}" Margin="8,0,0,0" Click="OnBrowse"/>
                         <TextBox x:Name="PathBox" Style="{StaticResource FieldBox}"/>
                     </DockPanel>
                     <TextBlock x:Name="PathHint" Style="{StaticResource HintText}" Margin="0,6,0,0"/>
@@ -56,8 +56,8 @@
 
         <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
             <TextBlock x:Name="ValidationText" Style="{StaticResource HintText}" Margin="0,0,16,0" VerticalAlignment="Center"/>
-            <Button Style="{StaticResource FlatButton}" Content="Экспортировать" IsDefault="True" Click="OnExport"/>
-            <Button Style="{StaticResource FlatButton}" Content="Отмена" IsCancel="True" Margin="8,0,0,0" Click="OnCancel"/>
+            <Button Style="{StaticResource FlatButton}" Content="{DynamicResource Export.Run}" IsDefault="True" Click="OnExport"/>
+            <Button Style="{StaticResource FlatButton}" Content="{DynamicResource Common.Cancel}" IsCancel="True" Margin="8,0,0,0" Click="OnCancel"/>
         </StackPanel>
     </Grid>
 </Window>

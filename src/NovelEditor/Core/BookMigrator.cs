@@ -30,14 +30,14 @@ public static class BookMigrator
         // Две разные книги в одной папке не перепутываем.
         if (textFiles.Count > 0 && mdFiles.Count > 0)
             return new MigrationOutcome(false, null,
-                "В папке лежат и .txt, и .md файлы. Оставьте что-то одно — программа ничего не меняла.");
+                Loc.T("Migrate.MixedFormats"));
 
         var bookFile = mdFiles.FirstOrDefault(ChapterFiles.IsBookFile);
         var chapterFiles = mdFiles.Where(f => !ChapterFiles.IsBookFile(f)).Concat(textFiles).ToList();
 
         if (bookFile is not null && chapterFiles.Count > 0)
             return new MigrationOutcome(false, null,
-                $"В папке лежат {ChapterFiles.BookFileName} и отдельные файлы глав. Оставьте что-то одно — программа ничего не меняла.");
+                Loc.T("Migrate.BookFilePlusChapters", ChapterFiles.BookFileName));
 
         var sourceFormat = mdFiles.Count > 0 ? TextFormatKind.Markdown : TextFormatKind.PlainText;
         var sourceLayout = bookFile is not null ? MarkdownLayoutKind.SingleFile : MarkdownLayoutKind.MultipleFiles;
@@ -60,7 +60,7 @@ public static class BookMigrator
         }
         catch (Exception error)
         {
-            return new MigrationOutcome(false, null, "Не удалось прочитать книгу: " + error.Message);
+            return new MigrationOutcome(false, null, Loc.T("Migrate.CannotRead", error.Message));
         }
 
         if (chapters.Count == 0) return MigrationOutcome.Nothing;
@@ -102,7 +102,7 @@ public static class BookMigrator
         }
         catch (Exception error)
         {
-            return new MigrationOutcome(false, null, "Не удалось перестроить файлы книги: " + error.Message);
+            return new MigrationOutcome(false, null, Loc.T("Migrate.CannotRebuild", error.Message));
         }
 
         return new MigrationOutcome(true, Describe(originalPaths, chapters, sourceLayout, targetLayout), null);
@@ -142,26 +142,21 @@ public static class BookMigrator
 
         if (from != to)
         {
-            builder.Append("файлы книги перестроены: ");
-            builder.Append(from == MarkdownLayoutKind.SingleFile
-                ? ChapterFiles.BookFileName
-                : Join(beforeNames));
-            builder.Append(" → ");
-            builder.Append(to == MarkdownLayoutKind.SingleFile
-                ? ChapterFiles.BookFileName
-                : Join(afterNames));
+            var fromNames = from == MarkdownLayoutKind.SingleFile ? ChapterFiles.BookFileName : Join(beforeNames);
+            var toNames = to == MarkdownLayoutKind.SingleFile ? ChapterFiles.BookFileName : Join(afterNames);
+            builder.Append(Loc.T("Migrate.Rebuilt", fromNames + " → " + toNames));
         }
         else
         {
             var pairs = beforeNames.Zip(afterNames, (a, b) => (a, b)).Where(p => !string.Equals(p.a, p.b, StringComparison.OrdinalIgnoreCase)).ToList();
             builder.Append(pairs.Count > 0
-                ? "файлы переименованы: " + Join(pairs.Select(p => p.a + " → " + p.b).ToList())
-                : "файлы книги обновлены");
+                ? Loc.T("Migrate.Renamed", Join(pairs.Select(p => p.a + " → " + p.b).ToList()))
+                : Loc.T("Migrate.Updated"));
         }
 
         return builder.ToString();
     }
 
     private static string Join(IReadOnlyList<string> names) =>
-        names.Count <= 4 ? string.Join(", ", names) : string.Join(", ", names.Take(3)) + $" … (всего {names.Count})";
+        names.Count <= 4 ? string.Join(", ", names) : Loc.T("Migrate.ManyNames", string.Join(", ", names.Take(3)), names.Count);
 }

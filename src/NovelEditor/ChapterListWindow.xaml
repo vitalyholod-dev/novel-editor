@@ -1,7 +1,7 @@
 <Window x:Class="NovelEditor.ChapterListWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Главы книги"
+        Title="{DynamicResource Chapters.WindowTitle}"
         Width="520" Height="520"
         MinWidth="380" MinHeight="280"
         WindowStartupLocation="CenterOwner"
@@ -22,9 +22,9 @@
                  FontSize="13" MouseDoubleClick="OnDoubleClick"/>
 
         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
-            <Button Style="{StaticResource FlatButton}" Content="Перейти" IsDefault="True" Click="OnGo"/>
-            <Button Style="{StaticResource FlatButton}" Content="Удалить" Margin="8,0,0,0" Click="OnDelete"/>
-            <Button Style="{StaticResource FlatButton}" Content="Закрыть" IsCancel="True" Margin="8,0,0,0" Click="OnClose"/>
+            <Button Style="{StaticResource FlatButton}" Content="{DynamicResource Chapters.Go}" IsDefault="True" Click="OnGo"/>
+            <Button Style="{StaticResource FlatButton}" Content="{DynamicResource Chapters.Delete}" Margin="8,0,0,0" Click="OnDelete"/>
+            <Button Style="{StaticResource FlatButton}" Content="{DynamicResource Chapters.Close}" IsCancel="True" Margin="8,0,0,0" Click="OnClose"/>
         </StackPanel>
     </Grid>
 </Window>
