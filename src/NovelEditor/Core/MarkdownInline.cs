@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Windows;
 using System.Windows.Documents;
@@ -6,6 +7,19 @@ namespace NovelEditor.Core;
 
 /// <summary>Один фрагмент строки с признаками жирного/курсива.</summary>
 public readonly record struct InlineToken(string Text, bool Bold, bool Italic);
+
+/// <summary>Вид списка: маркированный (-, *, +) или нумерованный (1., 1)).</summary>
+public enum ListKind
+{
+    Bullet,
+    Numbered
+}
+
+/// <summary>
+/// Строка-элемент списка: вид, номер (0 для маркированных), ширина ведущего отступа в колонках
+/// и текст без маркера.
+/// </summary>
+public readonly record struct ListMarker(ListKind Kind, int Number, int Indent, string Text);
 
 /// <summary>
 /// Минимальный разбор markdown-разметки: **жирный** и *курсив*.
@@ -102,4 +116,68 @@ public static class MarkdownInline
     }
 
     public static string HeadingText(string line, int level) => line.Substring(level).Trim();
+
+    /// <summary>Признаки маркера элемента списка.</summary>
+    private static readonly char[] BulletMarkers = { '-', '*', '+' };
+    private static readonly char[] OrderedMarkers = { '.', ')' };
+
+    /// <summary>Ширина ведущего отступа строки в колонках: пробел — 1, табуляция — 4.</summary>
+    public static int IndentWidth(string line)
+    {
+        if (string.IsNullOrEmpty(line)) return 0;
+
+        int width = 0;
+        foreach (var c in line)
+        {
+            if (c == ' ') width++;
+            else if (c == '\t') width += 4;
+            else break;
+        }
+
+        return width;
+    }
+
+    /// <summary>
+    /// Распознаёт строку-пункт списка: «- текст», «* текст», «+ текст», «1. текст», «1) текст».
+    /// Маркер обязан стоять в начале строки (после отступа) и отделяться пробелом, поэтому
+    /// «*курсив* в начале» списком не считается.
+    /// </summary>
+    public static bool TryListMarker(string line, out ListMarker marker)
+    {
+        marker = default;
+        if (string.IsNullOrEmpty(line)) return false;
+
+        int indent = IndentWidth(line);
+        int i = indent;
+        if (i >= line.Length) return false;
+
+        if (Array.IndexOf(BulletMarkers, line[i]) >= 0 && DelimiterFollows(line, i + 1))
+        {
+            var text = line.Substring(i + 1).TrimStart();
+            if (text.Length == 0) return false;
+
+            marker = new ListMarker(ListKind.Bullet, 0, indent, text);
+            return true;
+        }
+
+        int digitsStart = i;
+        while (i < line.Length && char.IsDigit(line[i])) i++;
+        int digits = i - digitsStart;
+
+        if (digits == 0 || digits > 9) return false;
+        if (i >= line.Length || Array.IndexOf(OrderedMarkers, line[i]) < 0) return false;
+        if (!DelimiterFollows(line, i + 1)) return false;
+
+        var content = line.Substring(i + 1).TrimStart();
+        if (content.Length == 0) return false;
+
+        if (!int.TryParse(line.Substring(digitsStart, digits), NumberStyles.None, CultureInfo.InvariantCulture, out var number))
+            return false;
+
+        marker = new ListMarker(ListKind.Numbered, number, indent, content);
+        return true;
+    }
+
+    private static bool DelimiterFollows(string line, int index) =>
+        index < line.Length && (line[index] == ' ' || line[index] == '\t');
 }

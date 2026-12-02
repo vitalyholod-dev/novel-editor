@@ -13,25 +13,123 @@ public static class HtmlClipboard
     private const string OpenBody = "<html><body><!--StartFragment-->";
     private const string CloseBody = "<!--EndFragment--></body></html>";
 
-    /// <summary>Markdown-строки → HTML: абзацы в &lt;p&gt;, заголовки в &lt;h1&gt;…&lt;h6&gt;, **жирный** и *курсив*.</summary>
+    /// <summary>
+    /// Markdown-строки → HTML: абзацы в &lt;p&gt;, заголовки в &lt;h1&gt;…&lt;h6&gt;, пункты списков
+    /// в &lt;ul&gt;/&lt;ol&gt;, **жирный** и *курсив* внутри любого блока.
+    /// </summary>
     public static string ToHtml(string markdownText)
     {
         var builder = new StringBuilder();
+        var open = new List<OpenList>();
 
-        foreach (var line in TextNewline.Normalize(markdownText).Split('\n'))
+        void CloseItem(OpenList list)
         {
-            int level = MarkdownInline.HeadingLevel(line);
-            var content = level > 0 ? MarkdownInline.HeadingText(line, level) : line;
-
-            if (content.Trim().Length == 0) continue;
-
-            var inline = InlineToHtml(content);
-
-            if (level > 0) builder.Append("<h").Append(level).Append('>').Append(inline).Append("</h").Append(level).Append('>');
-            else builder.Append("<p>").Append(inline).Append("</p>");
+            if (!list.ItemOpen) return;
+            builder.Append("</li>");
+            list.ItemOpen = false;
         }
 
+        void CloseTop()
+        {
+            int last = open.Count - 1;
+            CloseItem(open[last]);
+            builder.Append(open[last].Kind == ListKind.Numbered ? "</ol>" : "</ul>");
+            open.RemoveAt(last);
+        }
+
+        void CloseAll()
+        {
+            while (open.Count > 0) CloseTop();
+        }
+
+        void StartList(ListMarker marker, bool nested)
+        {
+            if (nested && open.Count > 0 && !open[open.Count - 1].ItemOpen)
+            {
+                // Вложенному списку не во что встроиться: начинаем отдельный список.
+                CloseAll();
+            }
+
+            if (marker.Kind == ListKind.Numbered)
+            {
+                builder.Append("<ol");
+                if (marker.Number != 1) builder.Append(" start=\"").Append(marker.Number).Append('"');
+                builder.Append('>');
+            }
+            else
+            {
+                builder.Append("<ul>");
+            }
+
+            open.Add(new OpenList { Kind = marker.Kind, Indent = marker.Indent });
+        }
+
+        foreach (var raw in TextNewline.Normalize(markdownText).Split('\n'))
+        {
+            var line = raw.TrimEnd();
+
+            // Пустая строка список не закрывает: рыхлые списки остаются одним списком.
+            if (line.Trim().Length == 0) continue;
+
+            int level = MarkdownInline.HeadingLevel(line);
+            if (level > 0)
+            {
+                CloseAll();
+                var heading = InlineToHtml(MarkdownInline.HeadingText(line, level));
+                builder.Append("<h").Append(level).Append('>').Append(heading).Append("</h").Append(level).Append('>');
+                continue;
+            }
+
+            if (MarkdownInline.TryListMarker(line, out var marker))
+            {
+                while (open.Count > 0 && open[open.Count - 1].Indent > marker.Indent) CloseTop();
+
+                if (open.Count == 0)
+                {
+                    StartList(marker, nested: false);
+                }
+                else if (open[open.Count - 1].Indent < marker.Indent)
+                {
+                    StartList(marker, nested: true);
+                }
+                else if (open[open.Count - 1].Kind != marker.Kind)
+                {
+                    CloseTop();
+                    StartList(marker, nested: false);
+                }
+
+                var list = open[open.Count - 1];
+                CloseItem(list);
+                builder.Append("<li>").Append(InlineToHtml(marker.Text));
+                list.ItemOpen = true;
+                continue;
+            }
+
+            // Строка глубже последнего списка — продолжение его пункта, а не новый абзац.
+            if (open.Count > 0)
+            {
+                var last = open[open.Count - 1];
+                if (last.ItemOpen && MarkdownInline.IndentWidth(line) > last.Indent)
+                {
+                    builder.Append(' ').Append(InlineToHtml(line.TrimStart()));
+                    continue;
+                }
+            }
+
+            CloseAll();
+            builder.Append("<p>").Append(InlineToHtml(line)).Append("</p>");
+        }
+
+        CloseAll();
         return builder.ToString();
+    }
+
+    /// <summary>Ещё не закрытый список: его вид, отступ строк и открытый &lt;li&gt;.</summary>
+    private sealed class OpenList
+    {
+        public ListKind Kind;
+        public int Indent;
+        public bool ItemOpen;
     }
 
     private static string InlineToHtml(string text)

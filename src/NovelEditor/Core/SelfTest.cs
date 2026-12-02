@@ -438,6 +438,61 @@ public static class SelfTest
                   html == "<h1>Пролог</h1><p>Главная <strong>героиня</strong> и <em>курсив</em> &amp; &lt;символы&gt;.</p><h2>Дальше</h2><p>Текст.</p>",
                   html);
 
+            var bullet = HtmlClipboard.ToHtml("- один\n- два\n+ три");
+            Check("html: маркированный список в <ul>",
+                  bullet == "<ul><li>один</li><li>два</li><li>три</li></ul>",
+                  bullet);
+
+            var numbered = HtmlClipboard.ToHtml("1. первый\n2. второй\n3. третий");
+            Check("html: нумерованный список в <ol>",
+                  numbered == "<ol><li>первый</li><li>второй</li><li>третий</li></ol>",
+                  numbered);
+
+            var renumbered = HtmlClipboard.ToHtml("3) три\n4) четыре");
+            Check("html: нумерованный список сохраняет начальный номер",
+                  renumbered == "<ol start=\"3\"><li>три</li><li>четыре</li></ol>",
+                  renumbered);
+
+            var around = HtmlClipboard.ToHtml("Текст до.\n- раз\n- два\nТекст после.");
+            Check("html: список отделяется от абзацев",
+                  around == "<p>Текст до.</p><ul><li>раз</li><li>два</li></ul><p>Текст после.</p>",
+                  around);
+
+            var nested = HtmlClipboard.ToHtml("- раз\n  - вложенный\n    - ещё глубже\n- два");
+            Check("html: вложенные списки",
+                  nested == "<ul><li>раз<ul><li>вложенный<ul><li>ещё глубже</li></ul></li></ul></li><li>два</li></ul>",
+                  nested);
+
+            var switched = HtmlClipboard.ToHtml("1. раз\n2. два\n- пункт");
+            Check("html: смена вида списка начинает новый список",
+                  switched == "<ol><li>раз</li><li>два</li></ol><ul><li>пункт</li></ul>",
+                  switched);
+
+            var continued = HtmlClipboard.ToHtml("- первый пункт\n  продолжение пункта\n- второй пункт");
+            Check("html: строка с отступом продолжает пункт списка",
+                  continued == "<ul><li>первый пункт продолжение пункта</li><li>второй пункт</li></ul>",
+                  continued);
+
+            var loose = HtmlClipboard.ToHtml("- раз\n\n- два");
+            Check("html: пустая строка внутри списка не рвёт список",
+                  loose == "<ul><li>раз</li><li>два</li></ul>",
+                  loose);
+
+            var styled = HtmlClipboard.ToHtml("- **жирный** пункт & <символ>\n* *курсивный* пункт");
+            Check("html: **жирный** и *курсив* внутри пунктов списка",
+                  styled == "<ul><li><strong>жирный</strong> пункт &amp; &lt;символ&gt;</li><li><em>курсивный</em> пункт</li></ul>",
+                  styled);
+
+            var notLists = HtmlClipboard.ToHtml("*курсив* в начале — не список\n-1 тоже не список\n2.0 текст");
+            Check("html: похожие строки списком не считаются",
+                  notLists == "<p><em>курсив</em> в начале — не список</p><p>-1 тоже не список</p><p>2.0 текст</p>",
+                  notLists);
+
+            var headingAfter = HtmlClipboard.ToHtml("- раз\n## Заголовок\n- два");
+            Check("html: заголовок закрывает список",
+                  headingAfter == "<ul><li>раз</li></ul><h2>Заголовок</h2><ul><li>два</li></ul>",
+                  headingAfter);
+
             var wrapped = HtmlClipboard.WrapFragment("<p>Текст</p>");
             var bytes = Encoding.UTF8.GetBytes(wrapped);
             int startHtml = OffsetOf(wrapped, "StartHTML");
@@ -470,6 +525,29 @@ public static class SelfTest
                   && SliceOf(cyrillicBytes, OffsetOf(cyrillic, "StartFragment"), OffsetOf(cyrillic, "EndFragment"))
                      == "<p>Текст на русском: букв много</p>",
                   $"{cyrillicBytes.Length} байт");
+
+            var listData = HtmlClipboard.BuildDataObject("- пункт списка\n1. другой пункт");
+            var listHtml = listData.GetData(DataFormats.Html) as string;
+            Check("html: списки попадают и в буфер обмена",
+                  listHtml is not null
+                  && listHtml.Contains("<ul><li>пункт списка</li></ul><ol><li>другой пункт</li></ol>")
+                  && listData.GetData(DataFormats.UnicodeText) as string == "- пункт списка\n1. другой пункт",
+                  listHtml ?? "HTML не построен");
+
+            // Строки списка доходят до конвертера такими, какими записаны в файле главы.
+            var listSource = "- раз\n  продолжение раз\n1. два\n  продолжение два";
+            var listDocument = EditorDocument.Build(
+                listSource,
+                new EditorAppearance(new System.Windows.Media.FontFamily("Segoe UI"), 16, 24, 1.2,
+                    System.Windows.Media.Brushes.Black, System.Windows.Media.Brushes.Transparent),
+                parseMarkdownInline: true);
+            var listExtracted = EditorDocument.Extract(listDocument, emitMarkers: true);
+            Check("html: редактор отдаёт строки списка без изменений",
+                  listExtracted == listSource,
+                  listExtracted.Replace("\n", " ⏎ "));
+            Check("html: список из текста главы становится <ul> и <ol>",
+                  HtmlClipboard.ToHtml(listExtracted) == "<ul><li>раз продолжение раз</li></ul><ol><li>два продолжение два</li></ol>",
+                  HtmlClipboard.ToHtml(listExtracted));
         }
 
         // 9. фон и границы настроек

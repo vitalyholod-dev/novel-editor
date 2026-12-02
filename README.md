@@ -116,9 +116,19 @@ monitor. Your own picture is stretched over the whole window.
 truth; in the editor they are shown as bold and italic text. In plain text the markers work
 too, when the matching setting is on.
 
+**Lists.** A line starting with `- `, `* ` or `+ ` is a bulleted item, a line starting with
+`1. ` or `1)` (any number) is a numbered item. Consecutive items of the same kind become one
+list in the copied HTML: `<ul>` or `<ol>`, and a numbered list that does not begin at 1 keeps
+its first number as `start`. A deeper indent nests a list inside the previous item, and an
+indented line without a marker continues that item. A blank line inside a list does not break
+it; a paragraph or a heading does. In the editor the markers stay plain text, as `**bold**`
+does, because the file is the source of truth. A dialogue dash should be the typographic `—`,
+not a hyphen followed by a space: the hyphen form starts a list.
+
 **Copying to the clipboard.** For a Markdown book `Ctrl+C` puts both HTML (a fragment with
-`<p>`, `<h1>`…`<h6>`, `<strong>`, `<em>`) and plain text into the clipboard, so a formatted
-piece can be pasted into a web page or an email. For plain text only the text is copied.
+`<p>`, `<h1>`…`<h6>`, `<ul>`, `<ol>`, `<li>`, `<strong>`, `<em>`) and plain text into the
+clipboard, so a formatted piece can be pasted into a web page or an email. For plain text only
+the text is copied.
 
 **Paginated mode** (`Ctrl+Alt+P`): visually it is indistinguishable from the normal mode —
 the same column and the same editor, only without a scroll bar. The page is exactly the size
@@ -201,7 +211,7 @@ src\NovelEditor\bin\Debug\net8.0-windows\NovelEditor.exe --fix "D:\MyBook"
 ```
 
 The checks return a non-zero exit code when something fails and print a summary line such as
-`Total: 76 ok, 0 failed`. Both checks pin the interface language to the default one, so their
+`Total: 90 ok, 0 failed`. Both checks pin the interface language to the default one, so their
 result does not depend on your settings. The interface check restores the global settings file
 and deletes its temporary folder. If the output is redirected to a file, read it in PowerShell
 like this: `Get-Content .\uitype.log -Encoding Default`.
@@ -211,12 +221,21 @@ string is empty or left as its own key, that the default chapter template follow
 language, that a custom template survives a language change, and that old chapter names are
 recognized in any language.
 
+The clipboard checks cover paragraphs, headings, inline bold and italic, escaping of `&` and
+`<`, both kinds of list (bullets and numbers), nesting, a numbered list starting at 3, a line
+that only looks like a list item, that the editor hands the list lines of a chapter to the
+converter unchanged, and the byte offsets of the HTML clipboard format.
+
 ## Limits
 
-- Markdown is understood in a simplified way: paragraphs, `**bold**`, `*italic*`, `#`
-  headings; lists, quotes, footnotes and images are not marked up.
-- The HTML put into the clipboard is a simple fragment: `<p>`, `<h1>`…`<h6>`, `<strong>`,
-  `<em>`, without styles or classes.
+- Markdown is understood in a simplified way: paragraphs, `**bold**`, `*italic*`, `#` headings,
+  bulleted and numbered lists; quotes, footnotes and images are not marked up.
+- A line that begins with a hyphen and a space is a list item. Dialogue marked with a hyphen
+  instead of `—` therefore becomes a list in the copied HTML.
+- The HTML put into the clipboard is a simple fragment: `<p>`, `<h1>`…`<h6>`, `<ul>`, `<ol>`,
+  `<li>`, `<strong>`, `<em>`, without styles or classes.
+- Lists are recognized for the clipboard HTML of a Markdown book. In FB2 a list line is
+  exported as an ordinary paragraph.
 - FB2 contains text and styling only, no images.
 - Paginated mode is for reading and editing on screen; printing on paper is not provided —
   the page is the size of the typing column, not a paper format.
