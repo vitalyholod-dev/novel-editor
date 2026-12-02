@@ -17,6 +17,10 @@
     <EnableNETAnalyzers>false</EnableNETAnalyzers>
     <!-- WFAC010: WinForms-анализатор требует убрать DPI из манифеста; приложение WPF, манифест остаётся. -->
     <NoWarn>WFAC010</NoWarn>
+    <!-- Репозиторий на GitHub создан с алгоритмом SHA-256, а SourceLink понимает только
+         SHA-1-хэши коммитов: запросы к git на этапе сборки отключаем. -->
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <EnableSourceLink>false</EnableSourceLink>
   </PropertyGroup>
 
   <!-- UseWindowsForms нужен только для FolderBrowserDialog; его implicit usings
