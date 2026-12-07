@@ -581,7 +581,7 @@ public static class SelfTest
                   $"прозрачность {guarded.BackgroundImageOpacity}, пауза {guarded.AutoSaveDelaySeconds}");
         }
 
-        // 10. локализация: три языка, один набор строк, шаблон названия зависит от языка
+        // 10. локализация: английский в исходниках, uk/ru — файлы перевода loc/*.json
         {
             var tableEn = Loc.StringsFor(AppLanguage.English);
             var tableUk = Loc.StringsFor(AppLanguage.Ukrainian);
@@ -598,6 +598,52 @@ public static class SelfTest
                   tableEn.All(pair => !string.IsNullOrWhiteSpace(pair.Value) && pair.Value != pair.Key)
                   && tableUk.All(pair => !string.IsNullOrWhiteSpace(pair.Value) && pair.Value != pair.Key)
                   && tableRu.All(pair => !string.IsNullOrWhiteSpace(pair.Value) && pair.Value != pair.Key));
+
+            Check("локализация: uk и ru читаются из файлов перевода loc/*.json",
+                  Loc.Languages.Count == 3
+                  && Loc.StringsFile(AppLanguage.English) is null
+                  && Loc.StringsFile(AppLanguage.Ukrainian)?.EndsWith(Path.Combine("loc", "uk.json")) == true
+                  && Loc.StringsFile(AppLanguage.Russian)?.EndsWith(Path.Combine("loc", "ru.json")) == true
+                  && File.Exists(Loc.StringsFile(AppLanguage.Ukrainian))
+                  && File.Exists(Loc.StringsFile(AppLanguage.Russian)),
+                  Loc.StringsFile(AppLanguage.Russian) ?? "файла перевода нет");
+
+            Check("локализация: у каждого языка есть короткое и полное название",
+                  Loc.Languages.All(language => !string.IsNullOrWhiteSpace(Loc.ShortName(language))
+                      && !string.IsNullOrWhiteSpace(Loc.NativeName(language))
+                      && Loc.ShortName(language) != Loc.NativeName(language)),
+                  string.Join(", ", Loc.Languages.Select(language => $"{Loc.ShortName(language)} = {Loc.NativeName(language)}")));
+
+            Check("автозамена: пара кавычек берётся из данных языка, а не из кода",
+                  Loc.Info(AppLanguage.Russian).Quotes == ("\u00AB", "\u00BB")
+                  && Loc.Info(AppLanguage.Ukrainian).Quotes == ("\u00AB", "\u00BB")
+                  && Loc.Info(AppLanguage.English).Quotes == ("\u201C", "\u201D")
+                  && AutoReplace.QuotePair(AppLanguage.Russian) == Loc.Info(AppLanguage.Russian).Quotes,
+                  $"{Loc.Info(AppLanguage.Russian).OpenQuote}{Loc.Info(AppLanguage.Russian).CloseQuote} / " +
+                  $"{Loc.Info(AppLanguage.English).OpenQuote}{Loc.Info(AppLanguage.English).CloseQuote}");
+
+            // Файл перевода может быть испорчен человеком: язык исчезает, строки берутся английские.
+            string ruPath = Loc.StringsFile(AppLanguage.Russian)!;
+            string ruBackup = File.ReadAllText(ruPath);
+            try
+            {
+                File.WriteAllText(ruPath, "{ это не json", new System.Text.UTF8Encoding(false));
+                LocFiles.ForgetCache();
+                Loc.SetLanguage(AppLanguage.Russian);
+                string brokenTitle = Loc.T("Replacements.WindowTitle");
+
+                Check("локализация: испорченный файл перевода не ломает программу",
+                      !Loc.IsAvailable(AppLanguage.Russian) && Loc.Language == AppLanguage.English
+                      && Loc.Languages.Count == 2
+                      && brokenTitle == Loc.StringsFor(AppLanguage.English)["Replacements.WindowTitle"],
+                      $"{Loc.Language} / {brokenTitle}");
+            }
+            finally
+            {
+                File.WriteAllText(ruPath, ruBackup, new System.Text.UTF8Encoding(false));
+                LocFiles.ForgetCache();
+                Loc.SetLanguage(Loc.DefaultLanguageCode);
+            }
 
             Check("локализация: английский — язык по умолчанию, остальные читаются из настроек",
                   Loc.Language == AppLanguage.English && Loc.Code(Loc.FromCode(null)) == "en"
@@ -616,13 +662,14 @@ public static class SelfTest
             string becameRussian = Loc.LocalizeChapterTemplate("Chapter XXX");
             string keptCustom = Loc.LocalizeChapterTemplate("Раздел {n}");
             string fromEmpty = Loc.LocalizeChapterTemplate("   ");
-            string wordsOne = Loc.WordUnit(1);
-            string wordsTwo = Loc.WordUnit(2);
-            string wordsFive = Loc.WordUnit(5);
+            string wordsMany = Loc.T("Status.Words", 1234);
+            string wordsOne = Loc.T("Status.Words", 1);
             Loc.SetLanguage(AppLanguage.Ukrainian);
             string ukrainianTitle = new ChapterTemplate(ChapterTemplate.DefaultTemplate).Render(7);
             string becameUkrainian = Loc.LocalizeChapterTemplate("Глава XXX");
+            string wordsUkrainian = Loc.T("Status.Words", 5);
             Loc.SetLanguage(Loc.DefaultLanguageCode);
+            string wordsEnglish = Loc.T("Status.Words", 1234);
 
             Check("локализация: типовой шаблон другого языка берётся текущим, самодельный не трогается",
                   becameRussian == "Глава XXX" && keptCustom == "Раздел {n}" && fromEmpty == "Глава XXX"
@@ -630,9 +677,10 @@ public static class SelfTest
                   $"{becameRussian} / {keptCustom} / {fromEmpty} / {becameUkrainian}");
             Check("локализация: название главы для списка строится шаблоном текущего языка",
                   ukrainianTitle == "Розділ 007", ukrainianTitle);
-            Check("локализация: счётчик слов согласован с числом",
-                  wordsOne != wordsTwo && wordsTwo != wordsFive && wordsOne.Length > 0,
-                  $"{wordsOne}/{wordsTwo}/{wordsFive}");
+            Check("локализация: счётчик слов — одна форма на язык, без склонения числа",
+                  wordsMany == "Слов: 1234" && wordsOne == "Слов: 1"
+                  && wordsUkrainian == "Слів: 5" && wordsEnglish == "Words: 1234",
+                  $"{wordsMany} / {wordsUkrainian} / {wordsEnglish}");
 
             var legacyFolder = Path.Combine(root, "legacy-names");
             Directory.CreateDirectory(legacyFolder);

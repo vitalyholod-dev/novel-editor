@@ -35,7 +35,9 @@ public partial class ReplacementsWindow : Window
     private void RefreshSummary()
     {
         int working = AutoReplace.CountEnabled(_rules);
-        SummaryText.Text = Loc.T("Replacements.Summary", _rules.Count, working, AutoReplace.Preview(" "));
+        var (open, close) = Loc.QuotePair(Loc.Language);
+        SummaryText.Text = Loc.T("Replacements.Summary", _rules.Count, working, AutoReplace.Preview(" "))
+                           + "  ·  " + Loc.T("Replacements.QuotesNote", open, close);
 
         var rule = Selected();
         PreviewText.Text = rule is null || rule.From.Length == 0
@@ -46,6 +48,9 @@ public partial class ReplacementsWindow : Window
     }
 
     private AutoReplaceRule? Selected() => RuleList.SelectedItem as AutoReplaceRule;
+
+    // Нужно проверке интерфейса (--uitype).
+    internal string SummaryForTest => SummaryText.Text;
 
     private void OnRuleSelected(object sender, SelectionChangedEventArgs e) => RefreshSummary();
 

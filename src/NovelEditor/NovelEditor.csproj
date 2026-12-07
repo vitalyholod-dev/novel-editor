@@ -31,5 +31,11 @@
     <Using Include="System.IO" />
   </ItemGroup>
 
+  <!-- Файлы перевода (loc/uk.json, loc/ru.json) лежат рядом с программой: Loc читает их
+       при запуске, переводится интерфейс без сборки. -->
+  <ItemGroup>
+    <Content Include="loc\*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
 

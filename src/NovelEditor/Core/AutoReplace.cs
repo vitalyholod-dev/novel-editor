@@ -196,12 +196,11 @@ public static class AutoReplace
         return text[index] == '"' ? (opening ? open : close) : opening ? "\u2018" : "\u2019";
     }
 
-    /// <summary>Парные кавычки по языку интерфейса: английские «лапки» или «ёлочки» для uk/ru.</summary>
-    public static (string Open, string Close) QuotePair(AppLanguage language) => language switch
-    {
-        AppLanguage.Ukrainian or AppLanguage.Russian => ("\u00AB", "\u00BB"),
-        _ => ("\u201C", "\u201D")
-    };
+    /// <summary>
+    /// Парные кавычки языка интерфейса. Для uk/ru их берём из файла перевода (loc/*.json),
+    /// для английского — из таблицы в исходниках: там же запасная пара.
+    /// </summary>
+    public static (string Open, string Close) QuotePair(AppLanguage language) => Loc.QuotePair(language);
 
     /// <summary>Вид правила для подсказки: пробелы показаны точкой, чтобы их было видно.</summary>
     public static string Preview(string? value)

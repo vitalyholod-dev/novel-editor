@@ -305,7 +305,15 @@ public partial class SettingsWindow : Window
         LanguageCombo.Items.Clear();
         foreach (var language in Loc.Languages)
         {
-            LanguageCombo.Items.Add(new ComboBoxItem { Content = Loc.NativeName(language), Tag = language });
+            var (open, close) = Loc.QuotePair(language);
+
+            // Полное название языка показываем в списке, короткое и его кавычки — в подсказке.
+            LanguageCombo.Items.Add(new ComboBoxItem
+            {
+                Content = Loc.NativeName(language),
+                ToolTip = $"{Loc.ShortName(language)} · {open} {close}",
+                Tag = language
+            });
         }
 
         var current = Loc.FromCode(_settings.Language);
@@ -320,6 +328,9 @@ public partial class SettingsWindow : Window
 
         if (LanguageCombo.Items.Count > 0) LanguageCombo.SelectedIndex = 0;
     }
+
+    // Что показывает выпадающий список языков — нужно проверке интерфейса (--uitype).
+    internal IReadOnlyList<object> LanguageItemsForTest => LanguageCombo.Items.OfType<object>().ToList();
 
     private void OnLanguageChanged(object sender, SelectionChangedEventArgs e)
     {

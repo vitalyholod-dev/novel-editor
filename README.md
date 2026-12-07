@@ -27,6 +27,32 @@ line, all dialogs, the genre list in the FB2 export, the `--fix` console output 
 summary line of the checks all follow the current language. The choice is stored in
 `%APPDATA%\NovelEditor\settings.json` as `language` (`"en"`, `"uk"` or `"ru"`).
 
+Only the English strings live in the source code. Ukrainian and Russian are read at startup
+from translation files that sit next to the program, one JSON file per language: `loc\uk.json`
+and `loc\ru.json` (in the repository: `src\NovelEditor\loc\`). A file carries the names of the
+language, the pair of quotes its auto-replacement uses, and the strings themselves:
+
+```json
+{
+  "code": "ru",
+  "shortName": "Рус.",
+  "fullName": "Русский",
+  "quotes": { "open": "«", "close": "»" },
+  "strings": { "Common.Cancel": "Отмена" }
+}
+```
+
+Reword a value and restart the program — no recompiling to change the wording. A string a file
+does not carry falls back to English; a file that is missing or broken takes that language out
+of the list instead of breaking the program. The reader is forgiving: trailing commas and `//`
+comments are allowed, empty values are ignored. `fullName` is what the language list shows,
+`shortName` appears in its tooltip, and the quote pair is named in the auto-replacement window —
+it is what a straight `"` turns into in that language. Adding a fourth language needs a new
+value in the program (`AppLanguage` and its code); its wording would still be only a file.
+
+The word counter in the status line and in the chapter list is one form per language —
+`Words: 436`, `Слов: 436`, `Слів: 436` — the number does not change the wording.
+
 The default chapter title template follows the language too. A book opened for the first
 time gets `Chapter XXX` in English, `Розділ XXX` in Ukrainian, `Глава XXX` in Russian.
 Switching language replaces the template only when it is one of these built-in defaults;
@@ -143,9 +169,11 @@ saved. The longest "type this" rule wins over a shorter one and the match ignore
 rules, because `- ` starts a list; if you want it, add the rule yourself.
 
 Replacement runs only on the paragraph where the cursor stands, and only when you type or
-paste: a chapter that is already in the file is not rewritten when the book opens. In the
-Ukrainian and Russian interface a straight quote becomes `«…»`, in the English one `“…”`, and an
-apostrophe inside a word (`don't`) becomes `’` rather than opening a quote.
+paste: a chapter that is already in the file is not rewritten when the book opens. A straight
+quote becomes a pair: `«…»` in the Ukrainian and Russian interface, `“…”` in the English one —
+the pair comes from the language (from its translation file, where present), not from a rule,
+and the window shows which pair the current language gives. An apostrophe inside a word
+(`don't`) becomes `’` rather than opening a quote.
 
 **Paginated mode** (`Ctrl+Alt+P`): visually it is indistinguishable from the normal mode —
 the same column and the same editor, only without a scroll bar. The page is exactly the size
@@ -210,6 +238,9 @@ The lower groups of the settings (saving, paginated mode, hotkeys) are in
   the scroll position for every chapter.
 - `<book folder>\.novel-editor\backups` and `trash` — backups and deleted chapters (in the
   trash the names carry a timestamp: `20261124-011740-Chapter 001.md`).
+- `loc\uk.json` and `loc\ru.json` next to the program — the Ukrainian and Russian wording, the
+  names of those languages and their quote pairs (in the repository they are in
+  `src\NovelEditor\loc\`; the English wording is in the source).
 - Interface snapshots from the `--uitype` check: `%TEMP%\novel-editor-shots`.
 
 ## Checks
@@ -217,7 +248,7 @@ The lower groups of the settings (saving, paginated mode, hotkeys) are in
 ```powershell
 # core: plain and Markdown stores, canonical names and file rebuilding, FB2 export,
 # HTML for the clipboard, character auto-replacement rules, page breaking, the saved
-# position, the interface language tables
+# position, the translation files
 src\NovelEditor\bin\Debug\net8.0-windows\NovelEditor.exe --selftest .selftest
 
 # the interface without a human: the window, chapters, inserting and deleting chapters,
@@ -231,15 +262,20 @@ src\NovelEditor\bin\Debug\net8.0-windows\NovelEditor.exe --fix "D:\MyBook"
 ```
 
 The checks return a non-zero exit code when something fails and print a summary line such as
-`Total: 108 ok, 0 failed`. Both checks pin the interface language to the default one, so their
+`Total: 112 ok, 0 failed`. Both checks pin the interface language to the default one, so their
 result does not depend on your settings. The interface check restores the global settings file
 and deletes its temporary folder. If the output is redirected to a file, read it in PowerShell
 like this: `Get-Content .\uitype.log -Encoding Default`.
 
 The language checks make sure all three languages carry the same set of strings, that no
-string is empty or left as its own key, that the default chapter template follows the
-language, that a custom template survives a language change, and that old chapter names are
-recognized in any language.
+string is empty or left as its own key, that Ukrainian and Russian really are read from
+`loc\uk.json` and `loc\ru.json`, that every language has both a short and a full name, that a
+damaged translation file leaves the program working in English, that the default chapter
+template follows the language, that a custom template survives a language change, that the word
+counter has one form per language, and that old chapter names are recognized in any language.
+The interface check additionally looks at the language list in the settings dialog (full names,
+with the short name and the quote pair in the tooltip) and at the note about quotes in the
+auto-replacement window.
 
 The clipboard checks cover paragraphs, headings, inline bold and italic, escaping of `&` and
 `<`, both kinds of list (bullets and numbers), nesting, a numbered list starting at 3, a line
@@ -248,7 +284,8 @@ converter unchanged, and the byte offsets of the HTML clipboard format.
 
 The auto-replacement checks cover `-- ` → `— `, `--` without a space, `...` → `…`, `(c)`, `(tm)`
 and `(r)` in any letter case, a rule switched off, a longer rule beating a shorter one, an empty
-right-hand field, list lines left alone, paired quotes in both quote styles, an apostrophe inside
+right-hand field, list lines left alone, paired quotes in both quote styles taken from the
+language, an apostrophe inside
 a word, where the cursor ends up after a replacement (inside a paragraph, not at its end), how
 bad rules are cleaned out of the list, and that the rules survive the trip through the settings
 file — including a settings file written before this feature existed.

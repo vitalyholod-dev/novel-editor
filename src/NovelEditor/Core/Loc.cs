@@ -12,9 +12,11 @@ public enum AppLanguage
 }
 
 /// <summary>
-/// Словарь строк интерфейса. Строки живут в трёх таблицах (Strings.en/uk/ru.cs), а
-/// Application.Resources получает таблицу текущего языка — поэтому XAML читает их через
-/// {DynamicResource «ключ»} и переключается на лету.
+/// Словарь строк интерфейса. Английская таблица лежит в исходниках (Strings.en.cs),
+/// остальные языки читаются из файлов перевода: loc/&lt;код&gt;.json рядом с программой.
+/// В них же короткое и полное название языка и парные кавычки для автозамены.
+/// Таблица текущего языка публикуется в Application.Resources, поэтому XAML читает строки
+/// через {DynamicResource «ключ»} и переключается на лету.
 /// </summary>
 public static partial class Loc
 {
@@ -25,8 +27,12 @@ public static partial class Loc
 
     public static AppLanguage Language { get; private set; } = AppLanguage.English;
 
-    public static IReadOnlyList<AppLanguage> Languages { get; } =
+    /// <summary>Языки, которые программа умеет показывать.</summary>
+    public static IReadOnlyList<AppLanguage> AllLanguages { get; } =
         new[] { AppLanguage.English, AppLanguage.Ukrainian, AppLanguage.Russian };
+
+    /// <summary>Языки, строки которых на месте: английский всегда, остальные — если рядом файл перевода.</summary>
+    public static IReadOnlyList<AppLanguage> Languages => AllLanguages.Where(IsAvailable).ToList();
 
     public static AppLanguage FromCode(string? code) => (code ?? string.Empty).Trim().ToLowerInvariant() switch
     {
@@ -42,25 +48,36 @@ public static partial class Loc
         _ => DefaultLanguageCode
     };
 
-    /// <summary>Название языка на самом языке: его показываем в настройках.</summary>
-    public static string NativeName(AppLanguage language) => language switch
-    {
-        AppLanguage.Ukrainian => "Українська",
-        AppLanguage.Russian => "Русский",
-        _ => "English"
-    };
+    /// <summary>Файл перевода языка; у английского файла нет — его строки в исходниках.</summary>
+    public static string? StringsFile(AppLanguage language) => LocFiles.FilePath(language);
 
-    public static IReadOnlyDictionary<string, string> StringsFor(AppLanguage language) => language switch
-    {
-        AppLanguage.Ukrainian => Ukrainian,
-        AppLanguage.Russian => Russian,
-        _ => English
-    };
+    public static bool IsAvailable(AppLanguage language)
+        => language == AppLanguage.English || LocFiles.Load(language) is not null;
+
+    /// <summary>Данные языка: как его называть, какие у него кавычки и чем он говорит.</summary>
+    public static LanguageInfo Info(AppLanguage language)
+        => language == AppLanguage.English ? EnglishInfo : LocFiles.Load(language) ?? EnglishInfo;
+
+    /// <summary>Полное название языка на самом языке: его показываем в настройках.</summary>
+    public static string NativeName(AppLanguage language) => Info(language).FullName;
+
+    /// <summary>Короткое название языка — туда, где места мало.</summary>
+    public static string ShortName(AppLanguage language) => Info(language).ShortName;
+
+    /// <summary>Парные кавычки этого языка: их подставляет автозамена.</summary>
+    public static (string Open, string Close) QuotePair(AppLanguage language) => Info(language).Quotes;
+
+    public static IReadOnlyDictionary<string, string> StringsFor(AppLanguage language) => Info(language).Strings;
 
     /// <summary>Строка текущего языка. Если ключа нет — берём английскую версию, иначе сам ключ.</summary>
-    public static string T(string key)
+    public static string T(string key) => Lookup(Language, key);
+
+    /// <summary>Строка языка на выбор. Тот же порядок поиска, что и у T(key).</summary>
+    public static string T(AppLanguage language, string key) => Lookup(language, key);
+
+    private static string Lookup(AppLanguage language, string key)
     {
-        var table = StringsFor(Language);
+        var table = StringsFor(language);
         if (table.TryGetValue(key, out var value)) return value;
         if (English.TryGetValue(key, out var fallback)) return fallback;
         return key;
@@ -77,7 +94,8 @@ public static partial class Loc
 
     public static void SetLanguage(AppLanguage language)
     {
-        Language = language;
+        // Языка без строк показывать не будем: возвращаемся к английскому.
+        Language = IsAvailable(language) ? language : AppLanguage.English;
         PublishResources();
     }
 
@@ -101,9 +119,9 @@ public static partial class Loc
     // ------------------------------------------------------------------ шаблон названия главы
 
     /// <summary>Шаблон по умолчанию для текущего языка («Chapter XXX», «Розділ XXX», «Глава XXX»).</summary>
-    public static string DefaultChapterTemplate() => StringsFor(Language)[TemplateDefaultKey];
+    public static string DefaultChapterTemplate() => Lookup(Language, TemplateDefaultKey);
 
-    public static string DefaultChapterTemplate(AppLanguage language) => StringsFor(language)[TemplateDefaultKey];
+    public static string DefaultChapterTemplate(AppLanguage language) => Lookup(language, TemplateDefaultKey);
 
     public static IReadOnlyList<string> DefaultChapterTemplates() => Languages.Select(DefaultChapterTemplate).ToList();
 
@@ -123,22 +141,5 @@ public static partial class Loc
     {
         if (string.IsNullOrWhiteSpace(value)) return DefaultChapterTemplate();
         return IsDefaultChapterTemplate(value) ? DefaultChapterTemplate() : value.Trim();
-    }
-
-    // ------------------------------------------------------------------ единицы измерения
-
-    /// <summary>Склонение счётчика слов («1 word», «5 слів», «5 слов»).</summary>
-    public static string WordUnit(int words)
-    {
-        if (Language == AppLanguage.English) return words == 1 ? "word" : "words";
-
-        int last2 = words % 100;
-        int last1 = words % 10;
-        bool russian = Language == AppLanguage.Russian;
-
-        if (last2 >= 11 && last2 <= 14) return russian ? "слов" : "слів";
-        if (last1 == 1) return "слово";
-        if (last1 >= 2 && last1 <= 4) return "слова";
-        return russian ? "слов" : "слів";
     }
 }

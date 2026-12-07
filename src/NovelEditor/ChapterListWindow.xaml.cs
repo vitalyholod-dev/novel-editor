@@ -33,7 +33,7 @@ public partial class ChapterListWindow : Window
 
             rows.Add(new ChapterRow(
                 index,
-                $"{chapter.Number,3}  {chapter.ResolveTitle(template, book.TitleFromFirstLine)}  ·  {words} {Loc.WordUnit(words)}"));
+                $"{chapter.Number,3}  {chapter.ResolveTitle(template, book.TitleFromFirstLine)}  ·  {Loc.T("Status.Words", words)}"));
 
             index++;
         }

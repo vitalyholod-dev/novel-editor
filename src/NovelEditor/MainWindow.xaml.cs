@@ -1760,7 +1760,7 @@ public partial class MainWindow : Window
             ChapterInfoText.Text = Loc.T("Status.ChapterOf", chapter.Number, _chapters.Count, title);
 
             int words = chapter.WordCount;
-            WordsText.Text = $"{words} {Loc.WordUnit(words)}";
+            WordsText.Text = Loc.T("Status.Words", words);
         }
 
         if (_settings.PaginateMode && _pages is not null && _pages.Pages.Count > 0)

@@ -1,5 +1,6 @@
 using System.Text;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -202,6 +203,23 @@ public static class UiSelfTest
                 && replacements.ResultRules.Count == AutoReplace.DefaultRules().Count
                 && replacements.ResultRules[0].From == "-- " && replacements.ResultRules[0].To == "\u2014 ",
                 replacements.ResultRules.Count + " правил");
+            Check("окно: список языков показывает полные названия из файлов перевода",
+                settings.LanguageItemsForTest.Count == Loc.Languages.Count
+                && Loc.Languages.All(language => settings.LanguageItemsForTest.OfType<ComboBoxItem>()
+                        .Any(item => (AppLanguage)item.Tag == language && (string)item.Content == Loc.NativeName(language))),
+                string.Join(", ", settings.LanguageItemsForTest.OfType<ComboBoxItem>().Select(item => (string)item.Content)));
+            Check("окно: в подсказке языка видно короткое название и его кавычки",
+                settings.LanguageItemsForTest.OfType<ComboBoxItem>().All(item =>
+                {
+                    var (open, close) = Loc.QuotePair((AppLanguage)item.Tag);
+                    string tip = (string)item.ToolTip;
+                    return tip.Contains(Loc.ShortName((AppLanguage)item.Tag)) && tip.Contains(open) && tip.Contains(close);
+                }),
+                string.Join(" | ", settings.LanguageItemsForTest.OfType<ComboBoxItem>().Select(item => (string)item.ToolTip)));
+            Check("окно: в окне автозамены видно, какие кавычки даёт текущий язык",
+                replacements.SummaryForTest.Contains(Loc.T("Replacements.QuotesNote",
+                    Loc.Info(Loc.Language).OpenQuote, Loc.Info(Loc.Language).CloseQuote)),
+                Tail(replacements.SummaryForTest));
             Check("окно: диалог вставки главы собирается",
                 insert.TitleForTest == Loc.T("Insert.Heading", window.Chapters[0].Number, window.Chapters.Count)
                 && insert.HintForTest == Loc.T("Insert.Hint"),

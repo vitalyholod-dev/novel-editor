@@ -79,6 +79,7 @@ public static partial class Loc
         ["Status.Fullscreen"] = "full screen (Esc to exit)",
         ["Status.Paginated"] = "paginated",
         ["Status.AutosaveIn"] = "autosave in {0} s",
+        ["Status.Words"] = "Words: {0}",
         ["Status.F11Hint"] = "F11 — full screen",
         ["Status.NoFolder"] = "no folder chosen",
         ["Status.Opened"] = "opened",
@@ -288,6 +289,18 @@ public static partial class Loc
         ["Replacements.Summary"] = "Rules in the list: {0}, working: {1}. A space is shown as {2}. A rule with an empty left field is not saved.",
         ["Replacements.PreviewLine"] = "Selected rule: “{0}” becomes “{1}”",
         ["Replacements.PreviewEmpty"] = "Choose a rule to see it with the spaces visible.",
-        ["Replacements.RulePreview"] = "Rule: “{0}” becomes “{1}”"
+        ["Replacements.RulePreview"] = "Rule: “{0}” becomes “{1}”",
+        ["Replacements.QuotesNote"] = "Quotes of this language: {0} … {1}"
     };
+
+    // English metadata stays in the source: English is the default language and the
+    // fallback for anything a translation file does not carry.
+    // The quotes are the pair auto-replacement puts in place of straight quotes.
+    internal static readonly LanguageInfo EnglishInfo = new(
+        DefaultLanguageCode,
+        "Eng.",
+        "English",
+        "\u201C",
+        "\u201D",
+        English);
 }
