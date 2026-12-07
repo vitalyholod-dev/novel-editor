@@ -1,0 +1,82 @@
+<Window x:Class="NovelEditor.ReplacementsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{DynamicResource Replacements.WindowTitle}"
+        Width="620" Height="520"
+        MinWidth="470" MinHeight="300"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource WindowBackgroundBrush}"
+        Foreground="{StaticResource WindowForegroundBrush}"
+        UseLayoutRounding="True">
+
+    <Grid Margin="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <TextBlock x:Name="SummaryText" Grid.Row="0" Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+
+        <Grid Grid.Row="1" Margin="0,0,0,4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="26"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="30"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="34"/>
+            </Grid.ColumnDefinitions>
+
+            <TextBlock Grid.Column="1" Text="{DynamicResource Replacements.FromHeader}" Style="{StaticResource HintText}"/>
+            <TextBlock Grid.Column="3" Text="{DynamicResource Replacements.ToHeader}" Style="{StaticResource HintText}"/>
+        </Grid>
+
+        <ListBox x:Name="RuleList" Grid.Row="2" FontSize="13"
+                 HorizontalContentAlignment="Stretch"
+                 SelectionChanged="OnRuleSelected">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <Grid Margin="0,2">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="26"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="30"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="34"/>
+                        </Grid.ColumnDefinitions>
+
+                        <CheckBox Grid.Column="0" Style="{StaticResource CheckField}"
+                                  IsChecked="{Binding Enabled}" VerticalAlignment="Center"
+                                  Click="OnRuleToggled" ToolTip="{DynamicResource Replacements.RuleToggle}"/>
+
+                        <TextBox x:Name="FromBox" Grid.Column="1" Style="{StaticResource FieldBox}"
+                                 Text="{Binding From, UpdateSourceTrigger=PropertyChanged}"
+                                 TextChanged="OnRuleTextChanged"/>
+
+                        <TextBlock Grid.Column="2" Text="{DynamicResource Replacements.Arrow}"
+                                   Style="{StaticResource HintText}" HorizontalAlignment="Center"/>
+
+                        <TextBox Grid.Column="3" Style="{StaticResource FieldBox}"
+                                 Text="{Binding To, UpdateSourceTrigger=PropertyChanged}"
+                                 TextChanged="OnRuleTextChanged"/>
+
+                        <Button Grid.Column="4" Style="{StaticResource FlatButton}" MinWidth="0" Padding="4,2"
+                                Content="&#x2715;" Click="OnDeleteRow"
+                                ToolTip="{DynamicResource Replacements.Delete}"/>
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+
+        <TextBlock x:Name="PreviewText" Grid.Row="3" Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+
+        <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+            <Button Style="{StaticResource FlatButton}" Content="{DynamicResource Replacements.Add}" Click="OnAdd"/>
+            <Button x:Name="DeleteSelectedButton" Style="{StaticResource FlatButton}" Content="{DynamicResource Replacements.Delete}" Margin="8,0,0,0" Click="OnDeleteSelected"/>
+            <Button Style="{StaticResource FlatButton}" Content="{DynamicResource Replacements.Reset}" Margin="8,0,0,0" Click="OnReset"/>
+            <Button Style="{StaticResource FlatButton}" Content="{DynamicResource Replacements.Close}" IsCancel="True" Margin="8,0,0,0" Click="OnClose"/>
+        </StackPanel>
+    </Grid>
+</Window>

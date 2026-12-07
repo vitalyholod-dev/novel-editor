@@ -269,6 +269,25 @@ public static partial class Loc
         ["Check.ChapterLine"] = "  №{0}  {1}  {2} characters  starts: {3}",
         ["Check.Summary"] = "Total: {0} ok, {1} failed",
         ["Check.SelfTestHeader"] = "NovelEditor self-test, folder: {0}",
-        ["Check.SessionLine"] = "Saved position: chapter {0}, stored positions: {1}"
+        ["Check.SessionLine"] = "Saved position: chapter {0}, stored positions: {1}",
+        // Auto-replacement while typing (the Replacements button in the settings)
+        ["Replacements.GroupTitle"] = "Auto-replacement",
+        ["Settings.OpenReplacements"] = "Replacements",
+        ["Replacements.Enabled"] = "Replace characters as I type",
+        ["Replacements.SmartQuotes"] = "Straight quotes \" and ' become paired",
+        ["Replacements.GroupHint"] = "Replacement works on the paragraph where the cursor stands and only while you type or paste text; an opened chapter is never rewritten.",
+        ["Replacements.WindowTitle"] = "Replacements",
+        ["Replacements.FromHeader"] = "Type this",
+        ["Replacements.ToHeader"] = "Replace with",
+        ["Replacements.Arrow"] = "→",
+        ["Replacements.RuleToggle"] = "Turn the rule off or on",
+        ["Replacements.Add"] = "Add",
+        ["Replacements.Delete"] = "Delete",
+        ["Replacements.Reset"] = "Defaults",
+        ["Replacements.Close"] = "Close",
+        ["Replacements.Summary"] = "Rules in the list: {0}, working: {1}. A space is shown as {2}. A rule with an empty left field is not saved.",
+        ["Replacements.PreviewLine"] = "Selected rule: “{0}” becomes “{1}”",
+        ["Replacements.PreviewEmpty"] = "Choose a rule to see it with the spaces visible.",
+        ["Replacements.RulePreview"] = "Rule: “{0}” becomes “{1}”"
     };
 }

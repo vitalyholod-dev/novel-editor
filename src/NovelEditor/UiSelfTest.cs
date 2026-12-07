@@ -38,6 +38,13 @@ public static class UiSelfTest
             }
         }
 
+        // Деталь проверки не печатает всю главу: важен хвост, то есть то, что напечатали сейчас.
+        static string Tail(string text)
+        {
+            int cut = Math.Max(0, text.Length - 90);
+            return (cut > 0 ? "\u2026" : "") + text.Substring(cut).Replace('\n', ' ');
+        }
+
         var service = new SettingsService();
         string globalPath = service.GlobalSettingsPath;
         string backupPath = globalPath + ".uitype.bak";
@@ -188,7 +195,13 @@ public static class UiSelfTest
             var export = new ExportDialog(window.Book.Clone(), window.Chapters, root);
             var settings = new SettingsWindow(service, window.GlobalSettings.Clone(), window.Book.Clone(), null);
             var insert = new InsertChapterDialog(window.Chapters[0], window.Chapters.Count);
+            var replacements = new ReplacementsWindow(window.GlobalSettings.AutoReplaceRules);
             Check("окно: диалоги собираются", list is not null && export is not null && settings is not null);
+            Check("окно: окно правил автозамены собирается и отдаёт правила назад",
+                replacements is not null
+                && replacements.ResultRules.Count == AutoReplace.DefaultRules().Count
+                && replacements.ResultRules[0].From == "-- " && replacements.ResultRules[0].To == "\u2014 ",
+                replacements.ResultRules.Count + " правил");
             Check("окно: диалог вставки главы собирается",
                 insert.TitleForTest == Loc.T("Insert.Heading", window.Chapters[0].Number, window.Chapters.Count)
                 && insert.HintForTest == Loc.T("Insert.Hint"),
@@ -197,6 +210,7 @@ public static class UiSelfTest
             GC.KeepAlive(export);
             GC.KeepAlive(settings);
             GC.KeepAlive(insert);
+            GC.KeepAlive(replacements);
 
             // Внешний вид: фон, высота колонки ввода, строка статуса.
             window.GoToChapter(0);
@@ -342,6 +356,7 @@ public static class UiSelfTest
             list.Show();
             settings.Show();
             insert.Show();
+            replacements.Show();
             window.Dispatcher.Invoke(() => { }, DispatcherPriority.Loaded);
             SaveShot(list, Path.Combine(shotDir, "05-chapter-list.png"));
             SaveShot(settings, Path.Combine(shotDir, "06-settings.png"));
@@ -349,9 +364,27 @@ public static class UiSelfTest
             window.Dispatcher.Invoke(() => { }, DispatcherPriority.Loaded);
             SaveShot(settings, Path.Combine(shotDir, "07-settings-modes.png"));
             SaveShot((FrameworkElement)insert.Content, Path.Combine(shotDir, "08-insert-chapter.png"));
+            SaveShot(replacements, Path.Combine(shotDir, "09-replacements.png"));
             list.Close();
             settings.Close();
             insert.Close();
+            replacements.Close();
+
+            // Автозамена при живом наборе: «-- » становится «— », «...» — «…», «(c)» — «©».
+            // Проверка идёт после снимков, чтобы кадры оставались обычным видом программы.
+            bool replaceWasOn = window.GlobalSettings.AutoReplaceEnabled;
+            window.GlobalSettings.AutoReplaceEnabled = true;
+            window.TypeTextAtCaretForTest("он сказал-- это верно... (c)");
+            string typedOn = Tail(window.ActiveEditorText());
+            Check("окно: автозамена срабатывает при наборе в редакторе",
+                typedOn.Contains("он сказал— это верно… ©") && !typedOn.Contains("он сказал--"), typedOn);
+
+            window.GlobalSettings.AutoReplaceEnabled = false;
+            window.TypeTextAtCaretForTest("конец главы-- тут замены нет");
+            string typedOff = Tail(window.ActiveEditorText());
+            Check("окно: выключенная автозамена не трогает набранный текст",
+                typedOff.EndsWith("конец главы-- тут замены нет"), typedOff);
+            window.GlobalSettings.AutoReplaceEnabled = replaceWasOn;
 
             // Повторное открытие той же папки: текст, глава и курсор берутся из сохранённой сессии.
             int chaptersBeforeReopen = window.Chapters.Count;

@@ -268,6 +268,25 @@ public static partial class Loc
         ["Check.ChapterLine"] = "  №{0}  {1}  {2} символов  начало: {3}",
         ["Check.Summary"] = "Итого: {0} выполнено, {1} с ошибкой",
         ["Check.SelfTestHeader"] = "NovelEditor self-test, папка: {0}",
-        ["Check.SessionLine"] = "Сохранённая позиция: глава {0}, записанных позиций: {1}"
+        ["Check.SessionLine"] = "Сохранённая позиция: глава {0}, записанных позиций: {1}",
+        // Автозамена при вводе (кнопка «Замены» в настройках)
+        ["Replacements.GroupTitle"] = "Автозамена",
+        ["Settings.OpenReplacements"] = "Замены",
+        ["Replacements.Enabled"] = "Заменять символы при вводе",
+        ["Replacements.SmartQuotes"] = "Прямые кавычки \" и ' становятся парными",
+        ["Replacements.GroupHint"] = "Замена работает в абзаце, где стоит курсор, и только когда вы печатаете или вставляете текст; открытую главу программа не переписывает.",
+        ["Replacements.WindowTitle"] = "Замены",
+        ["Replacements.FromHeader"] = "Что набирать",
+        ["Replacements.ToHeader"] = "На что менять",
+        ["Replacements.Arrow"] = "→",
+        ["Replacements.RuleToggle"] = "Выключить или включить правило",
+        ["Replacements.Add"] = "Добавить",
+        ["Replacements.Delete"] = "Удалить",
+        ["Replacements.Reset"] = "По умолчанию",
+        ["Replacements.Close"] = "Закрыть",
+        ["Replacements.Summary"] = "Правил в списке: {0}, работают: {1}. Пробел показан как {2}. Правило с пустым левым полем не сохраняется.",
+        ["Replacements.PreviewLine"] = "Выбранное правило: «{0}» становится «{1}»",
+        ["Replacements.PreviewEmpty"] = "Выберите правило, чтобы увидеть его с видимыми пробелами.",
+        ["Replacements.RulePreview"] = "Правило: «{0}» становится «{1}»"
     };
 }

@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Media;
 using System.Xml.Linq;
@@ -656,6 +657,126 @@ public static class SelfTest
                   Loc.T("Inspect.TemplateNoToken", "abc"));
             Check("локализация: неизвестный ключ возвращается как есть",
                   Loc.T("NoSuch.Text.Key") == "NoSuch.Text.Key");
+        }
+
+        // 11. автозамена символов при вводе: «-- » → «— », «...» → «…», парные кавычки
+        {
+            var replaceRules = AutoReplace.DefaultRules();
+
+            string dashTyped = AutoReplace.Apply("Сказал-- да.", replaceRules, false);
+            string dashWord = AutoReplace.Apply("вот--то", replaceRules, false);
+            string ellipsis = AutoReplace.Apply("Подожди...", replaceRules, false);
+            string symbols = AutoReplace.Apply("(C) sign, (TM) mark, (r) registered", replaceRules, false);
+
+            Check("автозамена: «-- » становится «— », как в Google Docs и MS Word",
+                  dashTyped == "Сказал\u2014 да.", dashTyped);
+            Check("автозамена: «--» и без пробела тоже становится тире",
+                  dashWord == "вот\u2014то", dashWord);
+            Check("автозамена: «...» становится «…»",
+                  ellipsis == "Подожди\u2026", ellipsis);
+            Check("автозамена: (c), (tm) и (r) становятся символами независимо от регистра",
+                  symbols == "\u00A9 sign, \u2122 mark, \u00AE registered", symbols);
+
+            var disabled = new List<AutoReplaceRule> { new AutoReplaceRule("--", "\u2014", false) };
+            Check("автозамена: выключенное правило не действует",
+                  AutoReplace.Apply("он-- она", disabled, false) == "он-- она"
+                  && AutoReplace.CountEnabled(disabled) == 0);
+
+            var twoRules = new List<AutoReplaceRule> { new AutoReplaceRule("a", "1"), new AutoReplaceRule("aX", "LONG") };
+            Check("автозамена: самое длинное «из» применяется раньше короткого",
+                  AutoReplace.Apply("aXb", twoRules, false) == "LONGb",
+                  AutoReplace.Apply("aXb", twoRules, false));
+
+            var collapseRules = new List<AutoReplaceRule> { new AutoReplaceRule("  ", string.Empty) };
+            var spaceRules = new List<AutoReplaceRule> { new AutoReplaceRule("  ", " ") };
+            Check("автозамена: пустое «в» убирает текст, правило «двойной пробел → одинарный» сворачивает его",
+                  AutoReplace.Apply("a  b", collapseRules, false) == "ab"
+                  && AutoReplace.Apply("a  b", spaceRules, false) == "a b",
+                  $"{AutoReplace.Apply("a  b", collapseRules, false)} / {AutoReplace.Apply("a  b", spaceRules, false)}");
+
+            Check("автозамена по умолчанию не ломает строки списка markdown",
+                  AutoReplace.Apply("- пункт", replaceRules, false) == "- пункт"
+                  && AutoReplace.Apply("1. пункт", replaceRules, false) == "1. пункт");
+
+            string pairedQuotes = AutoReplace.Apply("он сказал \"привет\"", replaceRules, true);
+            string apostrophe = AutoReplace.Apply("don't say \"no\"", replaceRules, true);
+            Loc.SetLanguage(AppLanguage.Russian);
+            string russianQuotes = AutoReplace.Apply("сказал \"да\"", AutoReplace.DefaultRules(), true);
+            Loc.SetLanguage(Loc.DefaultLanguageCode);
+
+            Check("автозамена: прямая кавычка становится парной",
+                  pairedQuotes == "он сказал \u201Cпривет\u201D", pairedQuotes);
+            Check("автозамена: апостроф внутри слова кавычку не открывает",
+                  apostrophe == "don\u2019t say \u201Cno\u201D", apostrophe);
+            Check("автозамена: для uk и ru кавычки берутся «ёлочками»",
+                  russianQuotes == "сказал \u00ABда\u00BB", russianQuotes);
+
+            var caretAfter = AutoReplace.ApplyWithCaret("a-- b", replaceRules, false, 5);
+            var caretMiddle = AutoReplace.ApplyWithCaret("a-- b", replaceRules, false, 4);
+            Check("автозамена с курсором: каретка встаёт в конец заменённого куска",
+                  caretAfter.Text == "a\u2014 b" && caretAfter.Caret == caretAfter.Text.Length,
+                  $"{AutoReplace.Preview(caretAfter.Text)} {caretAfter.Caret}");
+            Check("автозамена с курсором: каретка в середине абзаца не улетает в его конец",
+                  caretMiddle.Text == "a\u2014 b" && caretMiddle.Caret == 3,
+                  caretMiddle.Caret.ToString());
+
+            var messyRules = new List<AutoReplaceRule>
+            {
+                new AutoReplaceRule("  ", "x"),
+                new AutoReplaceRule(string.Empty, "пусто"),
+                new AutoReplaceRule("a", "1"),
+                new AutoReplaceRule("A", "2"),
+                new AutoReplaceRule("b\r\nc", "y"),
+                new AutoReplaceRule(new string('z', 90), "long")
+            };
+            AutoReplace.Normalize(messyRules);
+            Check("правила: пустое «из», повторные и слишком длинные убираются, перевод строки сворачивается",
+                  messyRules.Count == 3 && messyRules.All(rule => rule.From.Length > 0 && !rule.From.Contains('\n'))
+                  && messyRules.Any(rule => rule.From == "  ") && messyRules.Any(rule => rule.From == "a")
+                  && messyRules.Any(rule => rule.From == "b c"),
+                  string.Join(" | ", messyRules.Select(rule => AutoReplace.Preview(rule.From))));
+
+            var settingsWithRules = new AppSettings { AutoReplaceQuotes = false };
+            settingsWithRules.AutoReplaceRules = new List<AutoReplaceRule>
+            {
+                new AutoReplaceRule("-- ", "\u2014 "),
+                new AutoReplaceRule("(c)", "\u00A9", false)
+            };
+            settingsWithRules.Normalize();
+            var readRules = JsonSerializer.Deserialize<AppSettings>(
+                JsonSerializer.Serialize(settingsWithRules, JsonOptions.Default), JsonOptions.Default) ?? new AppSettings();
+            Check("настройки: правила автозамены доходят до файла настроек и обратно",
+                  readRules.AutoReplaceQuotes == false && readRules.AutoReplaceRules.Count == 2
+                  && readRules.AutoReplaceRules[0].From == "-- " && readRules.AutoReplaceRules[0].To == "\u2014 "
+                  && readRules.AutoReplaceRules[1].Enabled == false,
+                  string.Join(" | ", readRules.AutoReplaceRules.Select(AutoReplace.Describe)));
+
+            var oldSettings = JsonSerializer.Deserialize<AppSettings>("{\"workingFolder\":\"x\"}", JsonOptions.Default) ?? new AppSettings();
+            oldSettings.Normalize();
+            Check("настройки: в старом settings.json автозамена включена и правила типовые",
+                  oldSettings.AutoReplaceEnabled && oldSettings.AutoReplaceQuotes
+                  && oldSettings.AutoReplaceRules.Count == AutoReplace.DefaultRules().Count,
+                  oldSettings.AutoReplaceRules.Count.ToString());
+
+            Check("подсказка правила: пробел показан точкой, чтобы его было видно",
+                  AutoReplace.Preview("-- ") == "--\u00B7" && AutoReplace.Preview("\t") == "\u21E5"
+                  && AutoReplace.Describe(new AutoReplaceRule("-- ", "\u2014 ")).Contains("--\u00B7"));
+
+            Loc.SetLanguage(AppLanguage.Ukrainian);
+            string ukAdd = Loc.T("Replacements.Add");
+            Loc.SetLanguage(AppLanguage.Russian);
+            string ruAdd = Loc.T("Replacements.Add");
+            Loc.SetLanguage(Loc.DefaultLanguageCode);
+            string enAdd = Loc.T("Replacements.Add");
+
+            Check("локализация: строки окна «Замены» есть во всех трёх языках и подставляются",
+                  Loc.StringsFor(AppLanguage.English).ContainsKey("Settings.OpenReplacements")
+                  && Loc.StringsFor(AppLanguage.Ukrainian).ContainsKey("Replacements.FromHeader")
+                  && Loc.StringsFor(AppLanguage.Russian).ContainsKey("Replacements.PreviewLine")
+                  && ukAdd.Length > 0 && ruAdd.Length > 0 && enAdd.Length > 0
+                  && Loc.T("Replacements.Summary", 6, 5, AutoReplace.Preview(" ")).Contains("6")
+                  && !Loc.T("Replacements.Summary", 6, 5, AutoReplace.Preview(" ")).Contains("{0}"),
+                  $"{enAdd} / {ukAdd} / {ruAdd}");
         }
         Console.WriteLine(Loc.T("Check.Summary", passed, failed));
 

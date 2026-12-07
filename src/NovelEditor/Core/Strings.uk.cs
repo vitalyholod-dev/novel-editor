@@ -268,6 +268,25 @@ public static partial class Loc
         ["Check.ChapterLine"] = "  №{0}  {1}  {2} символів  починається: {3}",
         ["Check.Summary"] = "Разом: {0} виконано, {1} з помилкою",
         ["Check.SelfTestHeader"] = "NovelEditor self-test, папка: {0}",
-        ["Check.SessionLine"] = "Збережена позиція: розділ {0}, записаних позицій: {1}"
+        ["Check.SessionLine"] = "Збережена позиція: розділ {0}, записаних позицій: {1}",
+        // Автозаміна під час набору (кнопка «Заміни» в налаштуваннях)
+        ["Replacements.GroupTitle"] = "Автозаміна",
+        ["Settings.OpenReplacements"] = "Заміни",
+        ["Replacements.Enabled"] = "Замінювати символи під час набору",
+        ["Replacements.SmartQuotes"] = "Прямі лапки \" і ' стають парними",
+        ["Replacements.GroupHint"] = "Заміна працює в абзаці, де стоїть курсор, і лише коли ви друкуєте або вставляєте текст; відкриту главу програма не переписує.",
+        ["Replacements.WindowTitle"] = "Заміни",
+        ["Replacements.FromHeader"] = "Що ви друкуєте",
+        ["Replacements.ToHeader"] = "На що замінити",
+        ["Replacements.Arrow"] = "→",
+        ["Replacements.RuleToggle"] = "Вимкнути або увімкнути правило",
+        ["Replacements.Add"] = "Додати",
+        ["Replacements.Delete"] = "Видалити",
+        ["Replacements.Reset"] = "Типові",
+        ["Replacements.Close"] = "Закрити",
+        ["Replacements.Summary"] = "Правил у списку: {0}, працюють: {1}. Пробіл показано як {2}. Правило з порожнім лівим полем не зберігається.",
+        ["Replacements.PreviewLine"] = "Обране правило: «{0}» стає «{1}»",
+        ["Replacements.PreviewEmpty"] = "Оберіть правило, щоб побачити його з видимими пробілами.",
+        ["Replacements.RulePreview"] = "Правило: «{0}» стає «{1}»"
     };
 }

@@ -130,6 +130,23 @@ not a hyphen followed by a space: the hyphen form starts a list.
 clipboard, so a formatted piece can be pasted into a web page or an email. For plain text only
 the text is copied.
 
+**Auto-replacement** works while you type, the way Google Docs and Microsoft Word do: `-- `
+becomes `— `, `...` becomes `…`, `(c)` becomes `©`, a straight `"` becomes a paired quote. The
+rules live in the settings dialog under **Auto-replacement**; the "Replacements" button opens a
+window built like the chapter list — every rule is one row with a check box, the text you type
+and the text it turns into. A rule can be turned off without deleting it, a new one can be
+added, and "Defaults" brings the standard set back. In the preview line a space is drawn as `·`,
+because in a rule such as `-- ` → `— ` the space is the whole point. An empty right-hand field
+is allowed (the typed text is simply removed); a rule with an empty left-hand field is not
+saved. The longest "type this" rule wins over a shorter one and the match ignores case, so the
+`(c)` rule also catches `(C)`. The hyphen-with-a-space form is deliberately not in the default
+rules, because `- ` starts a list; if you want it, add the rule yourself.
+
+Replacement runs only on the paragraph where the cursor stands, and only when you type or
+paste: a chapter that is already in the file is not rewritten when the book opens. In the
+Ukrainian and Russian interface a straight quote becomes `«…»`, in the English one `“…”`, and an
+apostrophe inside a word (`don't`) becomes `’` rather than opening a quote.
+
 **Paginated mode** (`Ctrl+Alt+P`): visually it is indistinguishable from the normal mode —
 the same column and the same editor, only without a scroll bar. The page is exactly the size
 of the typing column. When a line (because of a wrap or a new paragraph) no longer fits, the
@@ -176,7 +193,7 @@ pages in paginated mode and scroll the column in the normal mode.
 | ![writing mode](docs-screenshots/01-writing-mode.png) | ![navigation panel](docs-screenshots/02-navigation-panel.png) |
 | ![fullscreen mode](docs-screenshots/03-fullscreen.png) | ![paginated mode](docs-screenshots/04-paginated.png) |
 | ![chapter list](docs-screenshots/05-chapter-list.png) | ![settings](docs-screenshots/06-settings.png) |
-| ![insert chapter](docs-screenshots/08-insert-chapter.png) | |
+| ![insert chapter](docs-screenshots/08-insert-chapter.png) | ![replacement rules](docs-screenshots/09-replacements.png) |
 
 The lower groups of the settings (saving, paginated mode, hotkeys) are in
 [docs-screenshots/07-settings-modes.png](docs-screenshots/07-settings-modes.png).
@@ -185,7 +202,8 @@ The lower groups of the settings (saving, paginated mode, hotkeys) are in
 
 - `%APPDATA%\NovelEditor\settings.json` — global settings (interface language, font and
   column size, colours and background, autosave pause, paginated mode, status line,
-  hotkeys, the last folder and the list of recently opened ones).
+  hotkeys, the auto-replacement rules and the last folder with the list of recently opened
+  ones).
 - `<book folder>\.novel-editor\book.json` — the format of the book, the chapter title
   template, the chapter order, the values used for the export.
 - `<book folder>\.novel-editor\session.json` — the active chapter, the caret, the page and
@@ -198,12 +216,14 @@ The lower groups of the settings (saving, paginated mode, hotkeys) are in
 
 ```powershell
 # core: plain and Markdown stores, canonical names and file rebuilding, FB2 export,
-# HTML for the clipboard, page breaking, the saved position, the interface language tables
+# HTML for the clipboard, character auto-replacement rules, page breaking, the saved
+# position, the interface language tables
 src\NovelEditor\bin\Debug\net8.0-windows\NovelEditor.exe --selftest .selftest
 
 # the interface without a human: the window, chapters, inserting and deleting chapters,
 # fullscreen and paginated modes, page overflow, background and column sizes, the navigation
-# panel, copying to the clipboard, reopening a book, the dialogs, window snapshots
+# panel, copying to the clipboard, reopening a book, the dialogs (including the replacements
+# window), window snapshots
 src\NovelEditor\bin\Debug\net8.0-windows\NovelEditor.exe --uitype
 
 # what the program would do with a book folder (file names, chapters, warnings)
@@ -211,7 +231,7 @@ src\NovelEditor\bin\Debug\net8.0-windows\NovelEditor.exe --fix "D:\MyBook"
 ```
 
 The checks return a non-zero exit code when something fails and print a summary line such as
-`Total: 90 ok, 0 failed`. Both checks pin the interface language to the default one, so their
+`Total: 108 ok, 0 failed`. Both checks pin the interface language to the default one, so their
 result does not depend on your settings. The interface check restores the global settings file
 and deletes its temporary folder. If the output is redirected to a file, read it in PowerShell
 like this: `Get-Content .\uitype.log -Encoding Default`.
@@ -226,6 +246,13 @@ The clipboard checks cover paragraphs, headings, inline bold and italic, escapin
 that only looks like a list item, that the editor hands the list lines of a chapter to the
 converter unchanged, and the byte offsets of the HTML clipboard format.
 
+The auto-replacement checks cover `-- ` → `— `, `--` without a space, `...` → `…`, `(c)`, `(tm)`
+and `(r)` in any letter case, a rule switched off, a longer rule beating a shorter one, an empty
+right-hand field, list lines left alone, paired quotes in both quote styles, an apostrophe inside
+a word, where the cursor ends up after a replacement (inside a paragraph, not at its end), how
+bad rules are cleaned out of the list, and that the rules survive the trip through the settings
+file — including a settings file written before this feature existed.
+
 ## Limits
 
 - Markdown is understood in a simplified way: paragraphs, `**bold**`, `*italic*`, `#` headings,
@@ -239,3 +266,6 @@ converter unchanged, and the byte offsets of the HTML clipboard format.
 - FB2 contains text and styling only, no images.
 - Paginated mode is for reading and editing on screen; printing on paper is not provided —
   the page is the size of the typing column, not a paper format.
+- Auto-replacement touches only the paragraph that holds the cursor at the moment you type or
+  paste. Text written earlier stays as it is: there is no command that runs the rules over a
+  whole chapter.

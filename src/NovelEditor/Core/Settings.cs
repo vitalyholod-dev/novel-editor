@@ -39,6 +39,15 @@ public sealed class AppSettings
 
     public Dictionary<string, string> Hotkeys { get; set; } = HotkeyMap.Defaults();
 
+    /// <summary>Автозамена символов при вводе («-- » → «— » и так далее).</summary>
+    public bool AutoReplaceEnabled { get; set; } = true;
+
+    /// <summary>Прямые кавычки " и ' становятся парными (как в Google Docs и MS Word).</summary>
+    public bool AutoReplaceQuotes { get; set; } = true;
+
+    /// <summary>Правила автозамены: порядок в списке — порядок применения (самые длинные «из» всё равно первыми).</summary>
+    public List<AutoReplaceRule> AutoReplaceRules { get; set; } = AutoReplace.DefaultRules();
+
     public AppSettings Clone()
     {
         var json = JsonSerializer.Serialize(this, JsonOptions.Default);
@@ -61,6 +70,9 @@ public sealed class AppSettings
         AutoSaveDelaySeconds = Math.Clamp(AutoSaveDelaySeconds, 1, 120);
         if (Hotkeys is null) Hotkeys = HotkeyMap.Defaults();
         HotkeyMap.Normalize(Hotkeys);
+
+        if (AutoReplaceRules is null) AutoReplaceRules = AutoReplace.DefaultRules();
+        AutoReplace.Normalize(AutoReplaceRules);
     }
 }
 

@@ -88,6 +88,8 @@ public partial class SettingsWindow : Window
         HideStatusBarCheck.IsChecked = _settings.HideStatusBar;
 
         PaginateCheck.IsChecked = _settings.PaginateMode;
+        AutoReplaceCheck.IsChecked = _settings.AutoReplaceEnabled;
+        AutoQuotesCheck.IsChecked = _settings.AutoReplaceQuotes;
     }
 
     private void FillBookFields()
@@ -358,6 +360,8 @@ public partial class SettingsWindow : Window
         _book.MarkdownLayout = LayoutCombo.SelectedIndex == 0 ? MarkdownLayoutKind.SingleFile : MarkdownLayoutKind.MultipleFiles;
         _book.TitleFromFirstLine = TitleFromFirstLineCheck.IsChecked == true;
         _settings.PaginateMode = PaginateCheck.IsChecked == true;
+        _settings.AutoReplaceEnabled = AutoReplaceCheck.IsChecked == true;
+        _settings.AutoReplaceQuotes = AutoQuotesCheck.IsChecked == true;
         RunInspector();
     }
 
@@ -439,6 +443,20 @@ public partial class SettingsWindow : Window
     {
         _backgroundImage = string.Empty;
         UpdateBackgroundImageLabel();
+    }
+
+    /// <summary>Открывает окно правил автозамены. Принятые правила кладутся в черновик настроек.</summary>
+    private void OnOpenReplacements(object sender, RoutedEventArgs e)
+    {
+        _settings.AutoReplaceEnabled = AutoReplaceCheck.IsChecked == true;
+        _settings.AutoReplaceQuotes = AutoQuotesCheck.IsChecked == true;
+
+        var window = new ReplacementsWindow(_settings.AutoReplaceRules) { Owner = this };
+        if (window.ShowDialog() != true) return;
+
+        var rules = window.ResultRules;
+        AutoReplace.Normalize(rules);
+        _settings.AutoReplaceRules = rules;
     }
 
     private void OnResetHotkeys(object sender, RoutedEventArgs e)
@@ -547,6 +565,8 @@ public partial class SettingsWindow : Window
         _settings.HideCursorWhenIdle = HideCursorCheck.IsChecked == true;
         _settings.HideStatusBar = HideStatusBarCheck.IsChecked == true;
         _settings.PaginateMode = PaginateCheck.IsChecked == true;
+        _settings.AutoReplaceEnabled = AutoReplaceCheck.IsChecked == true;
+        _settings.AutoReplaceQuotes = AutoQuotesCheck.IsChecked == true;
 
         _book.ExportAuthor = AuthorBox.Text.Trim();
         _book.ExportTitle = TitleBox.Text.Trim();

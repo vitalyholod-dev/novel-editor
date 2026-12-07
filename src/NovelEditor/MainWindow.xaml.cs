@@ -54,6 +54,7 @@ public partial class MainWindow : Window
     private int _sliceEnd;
     private int _pageFirstLine;
     private bool _committing;
+    private bool _autoReplacing;
     private double _boxWidth;
     private double _boxHeight;
     private double _lastBoxWidth;
@@ -152,6 +153,19 @@ public partial class MainWindow : Window
         var paragraph = new Paragraph(new Run(text));
         Editor.Document.Blocks.Add(paragraph);
         Editor.CaretPosition = paragraph.ContentEnd;
+    }
+
+    /// <summary>
+    /// Печатает текст прямо на месте курсора: TextChanged тогда получает курсор сразу после
+    /// набранного, то есть проверка идёт так же, как живой набор с автозаменой.
+    /// </summary>
+    internal void TypeTextAtCaretForTest(string text)
+    {
+        var box = ActiveEditor;
+        box.CaretPosition = box.Document.ContentEnd;
+        var caret = box.CaretPosition.GetInsertionPosition(LogicalDirection.Forward);
+        var range = new TextRange(caret, caret) { Text = text };
+        box.CaretPosition = range.End;
     }
 
     // ------------------------------------------------------------------ запуск
@@ -413,6 +427,11 @@ public partial class MainWindow : Window
 
             if (offset <= text.Length)
             {
+                // Каретка ровно в конце абзаца: GetPositionAtOffset на границе ставит курсор на
+                // символ раньше, чем его измеряет CurrentCaretOffset. Тогда восстановленная позиция
+                // оказывается на один символ короче сохранённой. Ставим курсор прямо в конец абзаца.
+                if (offset == text.Length) return paragraph.ContentEnd;
+
                 var pointer = paragraph.ContentStart.GetPositionAtOffset(offset, LogicalDirection.Forward);
                 return pointer ?? paragraph.ContentEnd;
             }
@@ -1513,6 +1532,8 @@ public partial class MainWindow : Window
     {
         if (_rendering) return;
 
+        TryAutoReplaceAtCaret();
+
         if (_settings.PaginateMode)
         {
             CommitPageText();
@@ -1524,6 +1545,80 @@ public partial class MainWindow : Window
         _lastEdit = DateTime.Now;
         UpdateSaveState(Loc.T("Status.Typing"));
         UpdateStatus();
+    }
+
+    // ------------------------------------------------------------------ автозамена символов
+
+    /// <summary>
+    /// Автозамена в момент ввода, как в Google Docs и MS Word: «-- » становится «— »,
+    /// «...» — «…», прямые кавычки становятся парными. Правится только тот абзац, где стоит
+    /// курсор, и только когда текст изменил сам пользователь: открытый файл не переписывается.
+    /// </summary>
+    private void TryAutoReplaceAtCaret()
+    {
+        if (_autoReplacing || _restoringPosition || _committing) return;
+        if (!_settings.AutoReplaceEnabled) return;
+
+        var rules = _settings.AutoReplaceRules;
+        bool smartQuotes = _settings.AutoReplaceQuotes;
+        if (!smartQuotes && AutoReplace.ActiveRules(rules).Count == 0) return;
+
+        var box = ActiveEditor;
+        var caret = box.CaretPosition;
+        var paragraph = caret.Paragraph;
+        if (paragraph is null) return;
+
+        var whole = new TextRange(paragraph.ContentStart, paragraph.ContentEnd).Text ?? string.Empty;
+        string text = whole.TrimEnd('\n', '\r');
+        if (text.Length == 0) return;
+
+        int caretInParagraph = (new TextRange(paragraph.ContentStart, caret).Text ?? string.Empty).TrimEnd('\n', '\r').Length;
+
+        var (replaced, caretAfter) = AutoReplace.ApplyWithCaret(text, rules, smartQuotes, caretInParagraph);
+        if (replaced == text) return;
+
+        _autoReplacing = true;
+        bool grouped = false;
+        try
+        {
+            // Абзац остаётся тот же (его отступ, межстрочный интервал и поля не меняются):
+            // меняются только его части, ровно так же, как их собирает EditorDocument.Build.
+            box.BeginChange();
+            grouped = true;
+
+            paragraph.Inlines.Clear();
+            MarkdownInline.AddToParagraph(paragraph, replaced, MarkersEnabled);
+            box.CaretPosition = CaretInParagraph(paragraph, caretAfter);
+        }
+        catch (Exception)
+        {
+            // автозамена не должна ломать набор текста
+        }
+        finally
+        {
+            _autoReplacing = false;
+            if (grouped)
+            {
+                try { box.EndChange(); } catch (Exception) { /* с отменой может быть беда — ввод важнее */ }
+            }
+        }
+    }
+
+    private static TextPointer CaretInParagraph(Paragraph paragraph, int offset)
+    {
+        if (offset <= 0) return paragraph.ContentStart;
+
+        int length = (new TextRange(paragraph.ContentStart, paragraph.ContentEnd).Text ?? string.Empty)
+            .TrimEnd('\n', '\r').Length;
+
+        // Тот же край абзаца, что и в OffsetToTextPointer: на границе курсор ставим в конец абзаца.
+        if (offset >= length) return paragraph.ContentEnd;
+
+        var pointer = paragraph.ContentStart.GetPositionAtOffset(offset, LogicalDirection.Forward);
+        if (pointer is not null) return pointer;
+
+        var before = paragraph.ContentStart.GetPositionAtOffset(offset - 1, LogicalDirection.Forward);
+        return before ?? paragraph.ContentEnd;
     }
 
     // ------------------------------------------------------------------ кнопки

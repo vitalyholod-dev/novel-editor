@@ -212,6 +212,22 @@
                     <Border Style="{StaticResource GroupBoxStyle}">
                         <StackPanel>
                             <DockPanel LastChildFill="False" Margin="0,0,0,6">
+                                <TextBlock Text="{DynamicResource Replacements.GroupTitle}" FontSize="14" FontWeight="SemiBold" DockPanel.Dock="Left"/>
+                                <Button x:Name="ReplacementsButton" DockPanel.Dock="Right" Style="{StaticResource FlatButton}"
+                                        MinWidth="96" Content="{DynamicResource Settings.OpenReplacements}" Click="OnOpenReplacements"/>
+                            </DockPanel>
+                            <CheckBox x:Name="AutoReplaceCheck" Style="{StaticResource CheckField}"
+                                      Content="{DynamicResource Replacements.Enabled}" Margin="0,0,0,4"/>
+                            <CheckBox x:Name="AutoQuotesCheck" Style="{StaticResource CheckField}"
+                                      Content="{DynamicResource Replacements.SmartQuotes}" Margin="0,0,0,6"/>
+                            <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap"
+                                       Text="{DynamicResource Replacements.GroupHint}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource GroupBoxStyle}">
+                        <StackPanel>
+                            <DockPanel LastChildFill="False" Margin="0,0,0,6">
                                 <TextBlock Text="{DynamicResource Settings.HotkeysGroup}" FontSize="14" FontWeight="SemiBold" DockPanel.Dock="Left"/>
                                 <Button x:Name="ResetHotkeysButton" DockPanel.Dock="Right" Style="{StaticResource FlatButton}"
                                         MinWidth="70" Content="{DynamicResource Settings.ResetHotkeys}" Click="OnResetHotkeys"/>
