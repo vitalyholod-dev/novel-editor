@@ -138,17 +138,29 @@ opacity. The default picture is a bamboo grove in the lower right corner: the sa
 the background but in a darker shade; it is drawn as vector art, so it stays crisp on any
 monitor. Your own picture is stretched over the whole window.
 
-**Markup.** `**bold**` and `*italic*` markers live in the file and remain the source of
-truth; in the editor they are shown as bold and italic text. In plain text the markers work
-too, when the matching setting is on.
+**Markup.** `**bold**`, `*italic*` and `#`…`######` headings live in the file and remain the
+source of truth. In the editor they are drawn formatted — the bold words are bold, the italic
+words are italic, a heading line is bold and bigger — while the `**`, the `*` and the `#`
+themselves stay visible in the text, exactly as they are written in the file. Heading sizes step
+down from the size of ordinary text: level 1 is only a little bigger than a paragraph, level 2
+and level 3 a little less, level 4 is the same size and bold, levels 5 and 6 are smaller than
+ordinary text. `Ctrl+B` and `Ctrl+I` put `**` and `*` around the selected words; pressed again
+over the same words they take the markers away, and with nothing selected they leave an empty
+pair at the cursor. The formatting appears while you type: a line becomes a heading as soon as
+its `#` and a space are there. In plain text the markers work too, when the matching setting is
+on. The whole feature can be switched off in the settings dialog under **Text appearance**
+(**Show markup as formatting**) — then every line is drawn as ordinary text, `Ctrl+B` and
+`Ctrl+I` only change how the editor looks and write nothing into the file, and the file itself is
+unaffected either way.
 
 **Lists.** A line starting with `- `, `* ` or `+ ` is a bulleted item, a line starting with
 `1. ` or `1)` (any number) is a numbered item. Consecutive items of the same kind become one
 list in the copied HTML: `<ul>` or `<ol>`, and a numbered list that does not begin at 1 keeps
 its first number as `start`. A deeper indent nests a list inside the previous item, and an
 indented line without a marker continues that item. A blank line inside a list does not break
-it; a paragraph or a heading does. In the editor the markers stay plain text, as `**bold**`
-does, because the file is the source of truth. A dialogue dash should be the typographic `—`,
+it; a paragraph or a heading does. In the editor the list markers stay plain text — only the
+words inside `**` or `*` are drawn formatted, and then the markers themselves are still visible
+— because the file is the source of truth. A dialogue dash should be the typographic `—`,
 not a hyphen followed by a space: the hyphen form starts a list.
 
 **Copying to the clipboard.** For a Markdown book `Ctrl+C` puts both HTML (a fragment with
@@ -207,7 +219,7 @@ with conflict checking; the "Reset" button restores the defaults.
 | fullscreen / leave it | `F11` / `Esc` |
 | paginated mode | `Ctrl+Alt+P` |
 | page back / forward | `Ctrl+Up` / `Ctrl+Down` |
-| bold / italic | `Ctrl+B` / `Ctrl+I` |
+| bold / italic (markers around the selection) | `Ctrl+B` / `Ctrl+I` |
 | font bigger / smaller | `Ctrl++` / `Ctrl+-` |
 
 There is no separate "new chapter" command: a chapter is created by moving `Ctrl+Right` from
@@ -248,13 +260,13 @@ The lower groups of the settings (saving, paginated mode, hotkeys) are in
 ```powershell
 # core: plain and Markdown stores, canonical names and file rebuilding, FB2 export,
 # HTML for the clipboard, character auto-replacement rules, page breaking, the saved
-# position, the translation files
+# position, how markup is drawn in the editor, the translation files
 src\NovelEditor\bin\Debug\net8.0-windows\NovelEditor.exe --selftest .selftest
 
 # the interface without a human: the window, chapters, inserting and deleting chapters,
 # fullscreen and paginated modes, page overflow, background and column sizes, the navigation
-# panel, copying to the clipboard, reopening a book, the dialogs (including the replacements
-# window), window snapshots
+# panel, copying to the clipboard, markup formatting and heading sizes in the editor, reopening
+# a book, the dialogs (including the replacements window), window snapshots
 src\NovelEditor\bin\Debug\net8.0-windows\NovelEditor.exe --uitype
 
 # what the program would do with a book folder (file names, chapters, warnings)
@@ -262,10 +274,11 @@ src\NovelEditor\bin\Debug\net8.0-windows\NovelEditor.exe --fix "D:\MyBook"
 ```
 
 The checks return a non-zero exit code when something fails and print a summary line such as
-`Total: 112 ok, 0 failed`. Both checks pin the interface language to the default one, so their
-result does not depend on your settings. The interface check restores the global settings file
-and deletes its temporary folder. If the output is redirected to a file, read it in PowerShell
-like this: `Get-Content .\uitype.log -Encoding Default`.
+`Total: 123 ok, 0 failed` for the core checks and `Total: 68 ok, 0 failed` for the interface
+checks. Both checks pin the interface language to the default one, so their result does not
+depend on your settings. The interface check restores the global settings file and deletes its
+temporary folder. If the output is redirected to a file, read it in PowerShell like this:
+`Get-Content .\uitype.log -Encoding Default`.
 
 The language checks make sure all three languages carry the same set of strings, that no
 string is empty or left as its own key, that Ukrainian and Russian really are read from
@@ -290,10 +303,22 @@ a word, where the cursor ends up after a replacement (inside a paragraph, not at
 bad rules are cleaned out of the list, and that the rules survive the trip through the settings
 file — including a settings file written before this feature existed.
 
+The markup checks cover how the editor draws the text: that `**` and `*` stay in the text as
+ordinary characters while the words between them are bold or italic, that a heading line keeps
+its `#`, is bold and bigger, that the six heading sizes go down in order and that the fifth and
+the sixth are smaller than ordinary text, that reading a chapter back gives exactly the file that
+was written, and that switching the feature off makes every line ordinary. In the interface they
+also cover `Ctrl+B` and `Ctrl+I` putting the markers around the selection and taking them off
+again, an empty pair of markers appearing at the cursor when nothing is selected, a heading that
+starts being formatted while it is typed, that the file of the chapter still holds the same `**`
+and `#` after all of it, and the check box in the settings dialog storing the setting.
+
 ## Limits
 
 - Markdown is understood in a simplified way: paragraphs, `**bold**`, `*italic*`, `#` headings,
   bulleted and numbered lists; quotes, footnotes and images are not marked up.
+- The heading sizes in the editor are fixed steps from the text size and are only how the screen
+  looks: the file keeps the `#` characters and nothing about size.
 - A line that begins with a hyphen and a space is a list item. Dialogue marked with a hyphen
   instead of `—` therefore becomes a list in the copied HTML.
 - The HTML put into the clipboard is a simple fragment: `<p>`, `<h1>`…`<h6>`, `<ul>`, `<ol>`,

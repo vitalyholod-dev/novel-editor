@@ -9,6 +9,9 @@ public sealed record PageSlice(int Start, int End)
     public int Length => End - Start;
 }
 
+/// <summary>Как строка выглядит в редакторе: кегль и жирность. У заголовков markdown они больше обычного текста.</summary>
+public readonly record struct LineStyle(double FontSize, bool Bold);
+
 public sealed class PageBreakResult
 {
     public List<PageSlice> Pages { get; } = new();
@@ -42,9 +45,11 @@ public static class PageBreaker
         double lineSpacing,
         double contentWidthDip,
         double contentHeightDip,
-        double pixelsPerDip)
+        double pixelsPerDip,
+        Func<string, LineStyle>? lineStyle = null)
     {
         var typeface = SafeTypeface(fontFamily);
+        var boldTypeface = SafeTypeface(fontFamily, FontWeights.Bold);
         double lineHeight = Math.Max(fontSize * 1.05, fontSize * lineSpacing);
         int linesPerPage = Math.Max(1, (int)Math.Floor(contentHeightDip / lineHeight));
 
@@ -57,35 +62,46 @@ public static class PageBreaker
         };
 
         var lines = normalizedText.Split('\n');
-        var ranges = new List<(int Start, int End, int Visual)>(lines.Length);
+        var ranges = new List<(int Start, int End, double Units)>(lines.Length);
         int position = 0;
 
         foreach (var line in lines)
         {
             int start = position;
             int end = start + line.Length;
-            int visual = CountVisualLines(line, typeface, fontSize, contentWidthDip, indentDip, pixelsPerDip);
-            ranges.Add((start, end, visual));
+
+            var style = lineStyle?.Invoke(line) ?? new LineStyle(fontSize, false);
+            double size = style.FontSize > 0 ? style.FontSize : fontSize;
+            int visual = CountVisualLines(
+                line,
+                style.Bold ? boldTypeface : typeface,
+                size,
+                contentWidthDip,
+                indentDip,
+                pixelsPerDip);
+
+            // крупная строка стоит больше места по высоте, поэтому она считается долями строки
+            ranges.Add((start, end, visual * (size / Math.Max(1.0, fontSize))));
 
             // символ перевода строки остаётся «между» страницами и не попадает ни в один срез
             position = end + (end < normalizedText.Length ? 1 : 0);
         }
 
         int firstLineOfPage = 0;
-        int linesInPage = 0;
+        double unitsInPage = 0;
 
         for (int i = 0; i < ranges.Count; i++)
         {
             var range = ranges[i];
 
-            if (linesInPage > 0 && linesInPage + range.Visual > linesPerPage)
+            if (unitsInPage > 0 && unitsInPage + range.Units > linesPerPage)
             {
                 result.Pages.Add(new PageSlice(ranges[firstLineOfPage].Start, ranges[i - 1].End));
                 firstLineOfPage = i;
-                linesInPage = 0;
+                unitsInPage = 0;
             }
 
-            linesInPage += range.Visual;
+            unitsInPage += range.Units;
         }
 
         if (ranges.Count > 0)
@@ -192,11 +208,13 @@ public static class PageBreaker
         }
     }
 
-    public static Typeface SafeTypeface(FontFamily fontFamily)
+    public static Typeface SafeTypeface(FontFamily fontFamily) => SafeTypeface(fontFamily, FontWeights.Normal);
+
+    public static Typeface SafeTypeface(FontFamily fontFamily, FontWeight weight)
     {
         try
         {
-            return new Typeface(fontFamily, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
+            return new Typeface(fontFamily, FontStyles.Normal, weight, FontStretches.Normal);
         }
         catch (Exception)
         {

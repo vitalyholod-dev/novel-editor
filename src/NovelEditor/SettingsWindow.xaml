@@ -138,6 +138,10 @@
                             </DockPanel>
                             <CheckBox x:Name="HideStatusBarCheck" Style="{StaticResource CheckField}" Margin="0,8,0,0"
                                       Content="{DynamicResource Settings.HideStatusBar}"/>
+                            <CheckBox x:Name="MarkupCheck" Style="{StaticResource CheckField}" Margin="0,8,0,0"
+                                      Content="{DynamicResource Settings.MarkupToggle}"/>
+                            <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,4,0,10"
+                                       Text="{DynamicResource Settings.MarkupHint}"/>
                             <TextBlock Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,4,0,0"
                                        Text="{DynamicResource Settings.IndentVisualHint}"/>
                         </StackPanel>

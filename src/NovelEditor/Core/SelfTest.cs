@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Media;
 using System.Xml.Linq;
+using Documents = System.Windows.Documents;
 
 namespace NovelEditor.Core;
 
@@ -542,7 +543,7 @@ public static class SelfTest
                 new EditorAppearance(new System.Windows.Media.FontFamily("Segoe UI"), 16, 24, 1.2,
                     System.Windows.Media.Brushes.Black, System.Windows.Media.Brushes.Transparent),
                 parseMarkdownInline: true);
-            var listExtracted = EditorDocument.Extract(listDocument, emitMarkers: true);
+            var listExtracted = EditorDocument.Extract(listDocument);
             Check("html: редактор отдаёт строки списка без изменений",
                   listExtracted == listSource,
                   listExtracted.Replace("\n", " ⏎ "));
@@ -826,6 +827,120 @@ public static class SelfTest
                   && !Loc.T("Replacements.Summary", 6, 5, AutoReplace.Preview(" ")).Contains("{0}"),
                   $"{enAdd} / {ukAdd} / {ruAdd}");
         }
+        // 12. разметка в редакторе: символы остаются на виду, заголовки отличаются кеглем
+        {
+            var look = new EditorAppearance(new FontFamily("Segoe UI"), 17, 40, 1.45, Brushes.Black, Brushes.Transparent);
+            double baseSize = look.FontSize;
+
+            static void ReadPieces(
+                Documents.InlineCollection inlines,
+                bool bold,
+                bool italic,
+                List<(string Text, bool Bold, bool Italic)> output)
+            {
+                foreach (Documents.Inline inline in inlines)
+                {
+                    bool nowBold = bold || inline is Documents.Bold;
+                    bool nowItalic = italic || inline is Documents.Italic;
+
+                    if (inline is Documents.Run run) output.Add((run.Text, nowBold, nowItalic));
+                    else if (inline is Documents.Span span) ReadPieces(span.Inlines, nowBold, nowItalic, output);
+                }
+            }
+
+            string markupSource = "Строка со **жирным** и *курсивом* внутри\n"
+                + "# Первый\n## Второй\n### Третий\n#### Четвёртый\n##### Пятый\n###### Шестой";
+
+            var markupDoc = EditorDocument.Build(markupSource, look, parseMarkdownInline: true);
+            var markupBlocks = markupDoc.Blocks.OfType<Documents.Paragraph>().ToList();
+            var pieces = new List<(string Text, bool Bold, bool Italic)>();
+            ReadPieces(markupBlocks[0].Inlines, false, false, pieces);
+
+            Check("разметка: ** и * форматируют текст, но сами остаются в нём",
+                  pieces.Any(piece => piece.Text == "**" && !piece.Bold && !piece.Italic)
+                  && pieces.Any(piece => piece.Text == "жирным" && piece.Bold && !piece.Italic)
+                  && pieces.Any(piece => piece.Text == "курсивом" && piece.Italic && !piece.Bold)
+                  && pieces.Any(piece => piece.Text == "Строка со " && !piece.Bold && !piece.Italic),
+                  string.Join("|", pieces.Select(piece => piece.Text + (piece.Bold ? "B" : "") + (piece.Italic ? "I" : ""))));
+
+            var once = EditorDocument.Extract(markupDoc);
+            var twice = EditorDocument.Extract(EditorDocument.Build(once, look, parseMarkdownInline: true));
+            Check("разметка: текст редактора = текст главы, символы не теряются и не удваиваются",
+                  once == markupSource && twice == markupSource,
+                  once.Replace("\n", " ⏎ "));
+
+            var headingSizes = markupBlocks.Skip(1).Select(paragraph => paragraph.FontSize).ToList();
+            var headingBold = markupBlocks.Skip(1).Select(paragraph => paragraph.FontWeight == FontWeights.Bold).ToList();
+
+            Check("заголовки: каждый жирный и мельче предыдущего",
+                  headingSizes.Count == 6 && headingBold.All(weight => weight)
+                  && headingSizes[0] > baseSize
+                  && headingSizes.Zip(headingSizes.Skip(1), (front, back) => front > back).All(lower => lower),
+                  string.Join(" > ", headingSizes));
+
+            Check("заголовки: H1 чуть крупнее обычного текста, H5 и H6 мельче его",
+                  headingSizes[0] > baseSize && headingSizes[0] < baseSize * 1.4
+                  && Math.Abs(headingSizes[3] - baseSize) < 0.01
+                  && headingSizes[4] < baseSize && headingSizes[5] < baseSize,
+                  $"{headingSizes[0]} против {baseSize}");
+
+            Check("заголовки: уровень сохранён в абзаце, поэтому его кегль пересчитывается вместе с базовым",
+                  markupBlocks[2].Tag is ParagraphMarkup second && second.Level == 2
+                  && EditorDocument.HeadingFontSize(baseSize, 1) > baseSize
+                  && EditorDocument.HeadingFontSize(baseSize, 6) < baseSize
+                  && Math.Abs(EditorDocument.HeadingFontSize(baseSize, 0) - baseSize) < 0.01,
+                  markupBlocks[2].Tag?.ToString() ?? "тега нет");
+
+            var scales = EditorDocument.HeadingFontScales;
+            Check("шкала кегля заголовков убывает и заканчивается долей обычного текста",
+                  scales.Length == 6 && scales[0] > 1.0 && scales[0] < 1.5
+                  && scales.Zip(scales.Skip(1), (front, back) => front > back).All(lower => lower)
+                  && scales[4] < 1.0 && scales[5] < 1.0,
+                  string.Join(", ", scales));
+
+            var plainDoc = EditorDocument.Build(markupSource, look, parseMarkdownInline: false);
+            var plainBlocks = plainDoc.Blocks.OfType<Documents.Paragraph>().ToList();
+            var plainPieces = new List<(string Text, bool Bold, bool Italic)>();
+            foreach (var paragraph in plainBlocks) ReadPieces(paragraph.Inlines, false, false, plainPieces);
+
+            Check("форматирование разметки можно выключить: весь текст обычный, кегль один на всех",
+                  EditorDocument.Extract(plainDoc) == markupSource
+                  && plainBlocks.All(paragraph => paragraph.FontWeight != FontWeights.Bold
+                      && Math.Abs(paragraph.FontSize - baseSize) < 0.01)
+                  && plainPieces.All(piece => !piece.Bold && !piece.Italic),
+                  $"{plainBlocks.Count} абзацев");
+
+            Check("строка # без пробела заголовком не считается",
+                  MarkdownInline.HeadingLevel("#Не заголовок") == 0
+                  && MarkdownInline.HeadingLevel("##  заголовок") == 2
+                  && MarkdownInline.HeadingText("## Второй", 2) == "Второй");
+
+            var styledLine = EditorDocument.LineStyle("### Третий", look, parseMarkdownInline: true);
+            var plainLine = EditorDocument.LineStyle("### Третий", look, parseMarkdownInline: false);
+            Check("страницы считаются по настоящему кеглю строки",
+                  styledLine.Bold && Math.Abs(styledLine.FontSize - baseSize * EditorDocument.HeadingFontScales[2]) < 0.01
+                  && !plainLine.Bold && Math.Abs(plainLine.FontSize - baseSize) < 0.01,
+                  $"{styledLine.FontSize} / {plainLine.FontSize}");
+
+            var singleDoc = EditorDocument.Build("старый текст", look, parseMarkdownInline: false);
+            var single = singleDoc.Blocks.OfType<Documents.Paragraph>().First();
+            EditorDocument.RebuildParagraph(single, "##### Пятый", look, parseMarkdownInline: true);
+            Check("абзац пересобирается по его же тексту: кегль, жирность и сами символы",
+                  EditorDocument.Extract(singleDoc) == "##### Пятый"
+                  && single.FontWeight == FontWeights.Bold
+                  && Math.Abs(single.FontSize - baseSize * EditorDocument.HeadingFontScales[4]) < 0.01
+                  && single.Tag is ParagraphMarkup fifth && fifth.Level == 5 && fifth.Line == "##### Пятый",
+                  single.FontSize.ToString());
+
+            var markupOff = new AppSettings { ShowMarkdownMarkup = false };
+            markupOff.Normalize();
+            var markupRead = JsonSerializer.Deserialize<AppSettings>(
+                JsonSerializer.Serialize(markupOff, JsonOptions.Default), JsonOptions.Default) ?? new AppSettings();
+            Check("настройки: выключенное форматирование разметки доходит до settings.json и обратно",
+                  markupRead.ShowMarkdownMarkup == false && new AppSettings().ShowMarkdownMarkup,
+                  markupRead.ShowMarkdownMarkup.ToString());
+        }
+
         Console.WriteLine(Loc.T("Check.Summary", passed, failed));
 
         if (overrideFolder is null)

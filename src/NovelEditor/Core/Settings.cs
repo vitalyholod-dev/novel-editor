@@ -31,6 +31,12 @@ public sealed class AppSettings
     public bool HideCursorWhenIdle { get; set; } = true;
     public bool HideStatusBar { get; set; }
 
+    /// <summary>
+    /// Показывать разметку markdown форматированной: **жирный**, *курсив*, # заголовки.
+    /// Символы разметки остаются на виду; выключено — весь текст обычный.
+    /// </summary>
+    public bool ShowMarkdownMarkup { get; set; } = true;
+
     /// <summary>Автосохранение работает всегда: настраивается только пауза после последнего изменения.</summary>
     public int AutoSaveDelaySeconds { get; set; } = 4;
 

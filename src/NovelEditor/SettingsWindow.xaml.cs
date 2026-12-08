@@ -86,6 +86,7 @@ public partial class SettingsWindow : Window
         AutoSaveDelayBox.Text = _settings.AutoSaveDelaySeconds.ToString(CultureInfo.InvariantCulture);
         HideCursorCheck.IsChecked = _settings.HideCursorWhenIdle;
         HideStatusBarCheck.IsChecked = _settings.HideStatusBar;
+        MarkupCheck.IsChecked = _settings.ShowMarkdownMarkup;
 
         PaginateCheck.IsChecked = _settings.PaginateMode;
         AutoReplaceCheck.IsChecked = _settings.AutoReplaceEnabled;
@@ -332,6 +333,15 @@ public partial class SettingsWindow : Window
     // Что показывает выпадающий список языков — нужно проверке интерфейса (--uitype).
     internal IReadOnlyList<object> LanguageItemsForTest => LanguageCombo.Items.OfType<object>().ToList();
 
+    // Хук автотеста: чекбокс форматирования разметки — как он заполнен и что отдаёт в настройки.
+    internal bool MarkupCheckForTest
+    {
+        get => MarkupCheck.IsChecked == true;
+        set => MarkupCheck.IsChecked = value;
+    }
+
+    internal bool CollectForTest() => CollectValues(out _);
+
     private void OnLanguageChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!_initialized) return;
@@ -575,6 +585,7 @@ public partial class SettingsWindow : Window
         _settings.AutoSaveDelaySeconds = (int)Math.Round(delay);
         _settings.HideCursorWhenIdle = HideCursorCheck.IsChecked == true;
         _settings.HideStatusBar = HideStatusBarCheck.IsChecked == true;
+        _settings.ShowMarkdownMarkup = MarkupCheck.IsChecked == true;
         _settings.PaginateMode = PaginateCheck.IsChecked == true;
         _settings.AutoReplaceEnabled = AutoReplaceCheck.IsChecked == true;
         _settings.AutoReplaceQuotes = AutoQuotesCheck.IsChecked == true;

@@ -34,11 +34,23 @@ public static class MarkdownInline
     {
         var tokens = new List<InlineToken>();
         if (string.IsNullOrEmpty(line)) return tokens;
-        Collect(line, false, false, tokens);
+        Collect(line, false, false, tokens, keepMarkers: false);
         return tokens;
     }
 
-    private static void Collect(string text, bool bold, bool italic, List<InlineToken> output)
+    /// <summary>
+    /// Тот же разбор, но символы разметки остаются отдельными частями строки:
+    /// редактор показывает и форматирование, и сами символы «**» и «*».
+    /// </summary>
+    public static List<InlineToken> ParseKeepingMarkers(string line)
+    {
+        var tokens = new List<InlineToken>();
+        if (string.IsNullOrEmpty(line)) return tokens;
+        Collect(line, false, false, tokens, keepMarkers: true);
+        return tokens;
+    }
+
+    private static void Collect(string text, bool bold, bool italic, List<InlineToken> output, bool keepMarkers)
     {
         var plain = new StringBuilder();
 
@@ -60,7 +72,9 @@ public static class MarkdownInline
                 if (end > i + 1)
                 {
                     Flush();
-                    Collect(text.Substring(i + 2, end - i - 2), true, italic, output);
+                    if (keepMarkers) output.Add(new InlineToken(BoldMarker, bold, italic));
+                    Collect(text.Substring(i + 2, end - i - 2), true, italic, output, keepMarkers);
+                    if (keepMarkers) output.Add(new InlineToken(BoldMarker, bold, italic));
                     i = end + 2;
                     continue;
                 }
@@ -72,7 +86,9 @@ public static class MarkdownInline
                 if (end > i + 1)
                 {
                     Flush();
-                    Collect(text.Substring(i + 1, end - i - 1), bold, true, output);
+                    if (keepMarkers) output.Add(new InlineToken(ItalicMarker, bold, italic));
+                    Collect(text.Substring(i + 1, end - i - 1), bold, true, output, keepMarkers);
+                    if (keepMarkers) output.Add(new InlineToken(ItalicMarker, bold, italic));
                     i = end + 1;
                     continue;
                 }
@@ -85,7 +101,11 @@ public static class MarkdownInline
         Flush();
     }
 
-    /// <summary>Добавляет строку в абзац: с форматированием (markdown) или как обычный текст.</summary>
+    /// <summary>
+    /// Добавляет строку в абзац: с форматированием (markdown) или как обычный текст.
+    /// При форматировании символы разметки остаются в абзаце — их не нужно ни прятать,
+    /// ни восстанавливать при сохранении.
+    /// </summary>
     public static void AddToParagraph(Paragraph paragraph, string line, bool parseMarkers)
     {
         if (!parseMarkers)
@@ -94,7 +114,7 @@ public static class MarkdownInline
             return;
         }
 
-        foreach (var token in Parse(line))
+        foreach (var token in ParseKeepingMarkers(line))
         {
             Inline inline = new Run(token.Text);
             if (token.Italic) inline = new Italic(inline);

@@ -74,6 +74,10 @@ public static class UiSelfTest
         File.WriteAllText(Path.Combine(root, "Глава 001.txt"), firstChapterFile);
         File.WriteAllText(Path.Combine(root, "Глава 002.txt"), "Другая глава.\nЕё второй абзац.\n");
 
+        // отдельная markdown-книга: проверка форматирования разметки (**, *, #) в интерфейсе
+        string markupRoot = Path.Combine(Path.GetTempPath(), "novel-editor-uimark-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+        Directory.CreateDirectory(markupRoot);
+
         MainWindow? window = null;
 
         try
@@ -404,6 +408,123 @@ public static class UiSelfTest
                 typedOff.EndsWith("конец главы-- тут замены нет"), typedOff);
             window.GlobalSettings.AutoReplaceEnabled = replaceWasOn;
 
+            // Форматирование разметки в markdown-книге: ** и * форматируют текст, но сами символы
+            // остаются в тексте; заголовки отличаются кеглем; фичу можно выключить в общих настройках.
+            new SettingsService().SaveBook(markupRoot, new BookSettings
+            {
+                TextFormat = TextFormatKind.Markdown,
+                MarkdownLayout = MarkdownLayoutKind.MultipleFiles
+            });
+            string markupChapter = "# Первый заголовок\n"
+                + "##### Пятый заголовок\n"
+                + "Обычный абзац со **жирным словом** и *курсивом* внутри.\n";
+            File.WriteAllText(Path.Combine(markupRoot, "Глава 001.md"), markupChapter);
+
+            window.OpenBook(markupRoot, false);
+            window.GlobalSettings.ShowMarkdownMarkup = true;
+            window.ApplySettingsNow();
+
+            var shown = window.EditorRunsForTest();
+            double ordinarySize = shown.First(run => run.Level == 0).Size;
+            double firstHeadingSize = shown.First(run => run.Level == 1).Size;
+            double fifthHeadingSize = shown.First(run => run.Level == 5).Size;
+
+            Check("окно: в markdown-книге ** и * форматируют текст, оставаясь в нём сами",
+                window.ActiveEditorText().Contains("Обычный абзац со **жирным словом** и *курсивом* внутри")
+                && shown.Any(run => run.Text == "жирным словом" && run.Bold && !run.Italic)
+                && shown.Any(run => run.Text == "курсивом" && run.Italic && !run.Bold)
+                && shown.Count(run => run.Text == "**" && !run.Bold) == 2
+                && shown.Count(run => run.Text == "*" && !run.Bold && !run.Italic) == 2,
+                string.Join("|", shown.Select(run => run.Text + (run.Bold ? "\u201C" : ""))));
+
+            Check("окно: H1 чуть крупнее обычного текста, H5 мельче его, и оба жирные",
+                firstHeadingSize > ordinarySize && firstHeadingSize < ordinarySize * 1.4
+                && fifthHeadingSize < ordinarySize
+                && shown.Where(run => run.Level > 0).All(run => run.Bold)
+                && shown.Any(run => run.Text == "# Первый заголовок") && shown.Any(run => run.Text == "##### Пятый заголовок"),
+                $"{firstHeadingSize} > {ordinarySize} > {fifthHeadingSize}");
+
+            window.GoNextChapter();
+            window.TypeTextAtCaretForTest("жирное слово");
+            int typedLength = window.ActiveEditorText().Length;
+            window.SelectRangeForTest(0, typedLength);
+            window.ToggleBoldForTest();
+            string bolded = window.ActiveEditorText();
+            var boldRuns = window.EditorRunsForTest();
+            Check("окно: Ctrl+B в markdown-книге оборачивает выделенное в ** и делает его жирным",
+                bolded == "**жирное слово**"
+                && boldRuns.Any(run => run.Text == "жирное слово" && run.Bold)
+                && boldRuns.Count(run => run.Text == "**") == 2,
+                bolded);
+
+            window.SelectRangeForTest(0, bolded.Length);
+            window.ToggleBoldForTest();
+            Check("окно: второй Ctrl+B снимает ** и текст снова обычный",
+                window.ActiveEditorText() == "жирное слово" && window.EditorRunsForTest().All(run => !run.Bold),
+                window.ActiveEditorText());
+
+            window.SelectRangeForTest(0, window.ActiveEditorText().Length);
+            window.ToggleItalicForTest();
+            string italicised = window.ActiveEditorText();
+            Check("окно: Ctrl+I оборачивает выделенное в одиночные * и ставит курсив",
+                italicised == "*жирное слово*"
+                && window.EditorRunsForTest().Any(run => run.Text == "жирное слово" && run.Italic && !run.Bold),
+                italicised);
+
+            window.SelectRangeForTest(0, italicised.Length);
+            window.ToggleItalicForTest();
+            window.GoNextChapter();
+            window.ToggleBoldForTest();
+            Check("окно: Ctrl+B без выделения просто вставляет пустые ** туда, где курсор",
+                window.ActiveEditorText() == "****" && window.CaretOffsetNow == 2,
+                $"{Tail(window.ActiveEditorText())} курсор {window.CaretOffsetNow}");
+
+            window.TypeTextAtCaretForTest("\n### Живой заголовок");
+            var liveRuns = window.EditorRunsForTest();
+            Check("окно: заголовок форматируется сразу при наборе, решётки остаются в тексте",
+                window.ActiveEditorText().Contains("### Живой заголовок")
+                && liveRuns.Any(run => run.Level == 3 && run.Bold && run.Text == "### Живой заголовок")
+                && liveRuns.Any(run => run.Level == 0 && !run.Bold),
+                Tail(window.ActiveEditorText()));
+
+            window.GoToChapter(0);
+            window.GlobalSettings.ShowMarkdownMarkup = false;
+            window.ApplySettingsNow();
+            var hidden = window.EditorRunsForTest();
+            Check("окно: выключенное форматирование разметки делает весь текст обычным, текст главы не меняется",
+                window.ActiveEditorText().Contains("**жирным словом**")
+                && hidden.All(run => !run.Bold && !run.Italic && run.Level == 0)
+                && hidden.Select(run => run.Size).Distinct().Count() == 1,
+                $"{hidden.Count} кусков, кеглей: {hidden.Select(run => run.Size).Distinct().Count()}");
+
+            var settingsClone = window.GlobalSettings.Clone();
+            var markupSettings = new SettingsWindow(service, settingsClone, window.Book.Clone(), null);
+            Check("окно настроек: чекбокс форматирования разметки отражает настройку и отдаёт её обратно",
+                markupSettings.MarkupCheckForTest == settingsClone.ShowMarkdownMarkup
+                && markupSettings.CollectForTest() && settingsClone.ShowMarkdownMarkup == false,
+                $"чекбокс {markupSettings.MarkupCheckForTest}, после сбора {settingsClone.ShowMarkdownMarkup}");
+
+            window.GlobalSettings.ShowMarkdownMarkup = true;
+            window.ApplySettingsNow();
+            var backOn = window.EditorRunsForTest();
+            Check("окно: включённое обратно форматирование возвращается без правки текста главы",
+                window.ActiveEditorText().Contains("**жирным словом**")
+                && backOn.Any(run => run.Level == 1 && run.Bold)
+                && backOn.Any(run => run.Text == "жирным словом" && run.Bold),
+                Tail(window.ActiveEditorText()));
+
+            window.SavePositionForTest();
+            // Имя файла глава получает своё (шаблон языка), поэтому ищем файл по её тексту.
+            string savedChapter = Directory.GetFiles(markupRoot, "*.md")
+                .Select(File.ReadAllText)
+                .Select(text => text.Replace("\r\n", "\n").TrimEnd('\n'))
+                .FirstOrDefault(text => text.Contains("Первый заголовок")) ?? "<файл главы не найден>";
+            Check("окно: форматирование разметки не меняет файл главы — те же ** и # в файле",
+                savedChapter == markupChapter.TrimEnd('\n'),
+                Tail(savedChapter));
+
+            window.OpenBook(root, false);
+
             // Повторное открытие той же папки: текст, глава и курсор берутся из сохранённой сессии.
             int chaptersBeforeReopen = window.Chapters.Count;
             window.OpenBook(root, false);
@@ -443,6 +564,7 @@ public static class UiSelfTest
                 // восстановление настроек не должно влиять на результат проверки
             }
 
+            try { Directory.Delete(markupRoot, true); } catch (Exception) { }
             try { Directory.Delete(root, true); } catch (Exception) { }
         }
 

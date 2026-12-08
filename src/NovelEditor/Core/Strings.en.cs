@@ -211,6 +211,8 @@ public static partial class Loc
         ["Settings.ColumnWidthHint"] = "Width of the typing column (share of the screen)",
         ["Settings.ColumnHeightHint"] = "Height of the typing column (share of the window)",
         ["Settings.HideStatusBar"] = "Hide the status bar",
+        ["Settings.MarkupToggle"] = "Show markup as formatting: bold, italic and headings",
+        ["Settings.MarkupHint"] = "The ** and * symbols and the # at the start of a heading stay in the text — they are what the file stores. Ctrl+B and Ctrl+I put those symbols around the selected words. Turn this off and every line looks like ordinary text.",
         ["Settings.IndentVisualHint"] = "The paragraph indent and the line spacing are only visible in the editor — they are not written into the file.",
         ["Settings.BackgroundGroup"] = "Background",
         ["Settings.BackgroundColorHint"] = "Background colour",

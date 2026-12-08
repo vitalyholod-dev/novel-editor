@@ -55,6 +55,7 @@ public partial class MainWindow : Window
     private int _pageFirstLine;
     private bool _committing;
     private bool _autoReplacing;
+    private bool _restyling;
     private double _boxWidth;
     private double _boxHeight;
     private double _lastBoxWidth;
@@ -91,6 +92,12 @@ public partial class MainWindow : Window
     private bool MarkersEnabled =>
         _book.TextFormat == TextFormatKind.Markdown || _book.AllowMarkersInPlainText;
 
+    /// <summary>
+    /// Форматировать ли разметку в редакторе. Символы разметки при этом остаются в тексте,
+    /// поэтому ни при сохранении, ни при копировании их не приходится восстанавливать.
+    /// </summary>
+    private bool RenderMarkup => MarkersEnabled && _settings.ShowMarkdownMarkup;
+
     /// <summary>В постраничном режиме тот же редактор: в нём показывается только текущая страница.</summary>
     private RichTextBox ActiveEditor => Editor;
 
@@ -101,7 +108,7 @@ public partial class MainWindow : Window
     public ChapterTemplate ChapterTitles => _template;
 
     /// <summary>Текст текущего редактора так, как он попал бы в файл.</summary>
-    public string ActiveEditorText() => EditorDocument.Extract(ActiveEditor.Document, MarkersEnabled);
+    public string ActiveEditorText() => EditorDocument.Extract(ActiveEditor.Document);
 
     public bool IsFullscreen => _fullscreen;
     public bool IsPaginated => _settings.PaginateMode;
@@ -134,6 +141,13 @@ public partial class MainWindow : Window
     internal ChapterPosition? SavedPositionFor(int chapterNumber) => _session.For(chapterNumber);
     internal int CaretOffsetNow => CurrentCaretOffset();
     internal void SelectAllForTest() => Editor.SelectAll();
+
+    /// <summary>Хук автотеста: выделяет часть текста редактора по номерам символов.</summary>
+    internal void SelectRangeForTest(int start, int end)
+    {
+        var box = ActiveEditor;
+        box.Selection.Select(OffsetToTextPointer(box.Document, start), OffsetToTextPointer(box.Document, end));
+    }
     internal bool CopySelectionForTest() => TryCopySelectionAsHtml();
     internal void InsertChapterRelative(bool beforeCurrent) => InsertChapterAdjacent(beforeCurrent);
     internal int AbsoluteCaretForTest() => _sliceStart + CurrentCaretOffset();
@@ -145,6 +159,65 @@ public partial class MainWindow : Window
         _settings.Normalize();
         UpdateModeVisibility();
         ApplyLayout();
+    }
+
+    /// <summary>Хук автотеста: как редактор показывает каждую частицу текста — уровень строки
+    /// (0 — обычный текст, 1..6 — заголовок), её кегль, жирность и курсив.</summary>
+    public List<(int Level, string Text, double Size, bool Bold, bool Italic)> EditorRunsForTest()
+    {
+        var result = new List<(int, string, double, bool, bool)>();
+
+        foreach (var block in ActiveEditor.Document.Blocks)
+        {
+            if (block is not Paragraph paragraph) continue;
+            int level = paragraph.Tag is ParagraphMarkup markup ? markup.Level : 0;
+
+            foreach (Inline inline in paragraph.Inlines)
+            {
+                string text = inline is Run run
+                    ? run.Text
+                    : (new TextRange(inline.ContentStart, inline.ContentEnd).Text ?? string.Empty);
+
+                if (text.Length == 0) continue;
+                result.Add((level, text, InheritedFontSize(inline, paragraph),
+                    InheritedBold(inline), InheritedItalic(inline)));
+            }
+        }
+
+        return result;
+    }
+
+    private static double InheritedFontSize(DependencyObject? node, Paragraph fallback)
+    {
+        while (node is not null)
+        {
+            if (node is TextElement element && element.FontSize > 0) return element.FontSize;
+            node = node is FrameworkContentElement content ? content.Parent : null;
+        }
+
+        return fallback.FontSize;
+    }
+
+    private static bool InheritedBold(DependencyObject? node)
+    {
+        while (node is not null)
+        {
+            if (node is TextElement element && element.FontWeight == FontWeights.Bold) return true;
+            node = node is FrameworkContentElement content ? content.Parent : null;
+        }
+
+        return false;
+    }
+
+    private static bool InheritedItalic(DependencyObject? node)
+    {
+        while (node is not null)
+        {
+            if (node is TextElement element && element.FontStyle == FontStyles.Italic) return true;
+            node = node is FrameworkContentElement content ? content.Parent : null;
+        }
+
+        return false;
     }
 
     /// <summary>Имитирует печать абзаца: добавляет его в конец и ставит курсор, как при обычном наборе.</summary>
@@ -163,10 +236,19 @@ public partial class MainWindow : Window
     {
         var box = ActiveEditor;
         box.CaretPosition = box.Document.ContentEnd;
+        int before = CurrentCaretOffset();
+
         var caret = box.CaretPosition.GetInsertionPosition(LogicalDirection.Forward);
-        var range = new TextRange(caret, caret) { Text = text };
-        box.CaretPosition = range.End;
+        new TextRange(caret, caret) { Text = text };
+
+        // Абзац после вставки мог пересобраться из-за разметки, поэтому курсор ставим
+        // по смещению, как он встал бы после живого набора, а не по старому указателю.
+        box.CaretPosition = OffsetToTextPointer(box.Document, before + text.Length);
     }
+
+    /// <summary>Хук автотеста: Ctrl+B и Ctrl+I так, как их нажимает писатель.</summary>
+    public void ToggleBoldForTest() => ToggleRich(true, false);
+    public void ToggleItalicForTest() => ToggleRich(false, true);
 
     // ------------------------------------------------------------------ запуск
 
@@ -343,7 +425,7 @@ public partial class MainWindow : Window
         try
         {
             var caret = RestoredCaretOffset(chapter);
-            SetDocument(Editor, EditorDocument.Build(chapter.Body, Appearance(), MarkersEnabled), caret);
+            SetDocument(Editor, EditorDocument.Build(chapter.Body, Appearance(), RenderMarkup), caret);
         }
         finally
         {
@@ -432,8 +514,7 @@ public partial class MainWindow : Window
                 // оказывается на один символ короче сохранённой. Ставим курсор прямо в конец абзаца.
                 if (offset == text.Length) return paragraph.ContentEnd;
 
-                var pointer = paragraph.ContentStart.GetPositionAtOffset(offset, LogicalDirection.Forward);
-                return pointer ?? paragraph.ContentEnd;
+                return CaretInParagraph(paragraph, offset);
             }
 
             offset -= text.Length + 1;
@@ -473,7 +554,7 @@ public partial class MainWindow : Window
         var chapter = Current;
         if (chapter is null) return;
 
-        var text = EditorDocument.Extract(Editor.Document, MarkersEnabled);
+        var text = EditorDocument.Extract(Editor.Document);
         chapter.Body = text;
         _caretMemory[chapter.Number] = CurrentCaretOffset();
     }
@@ -850,7 +931,7 @@ public partial class MainWindow : Window
         Editor.FontFamily = appearance.FontFamily;
         Editor.FontSize = appearance.FontSize;
         Editor.Foreground = appearance.Foreground;
-        if (Editor.Document.Blocks.Count > 0) EditorDocument.ApplyAppearance(Editor.Document, appearance);
+        if (Editor.Document.Blocks.Count > 0) EditorDocument.ApplyAppearance(Editor.Document, appearance, RenderMarkup);
 
         ApplyBackdrop();
         UpdateStatus();
@@ -1169,7 +1250,8 @@ public partial class MainWindow : Window
             appearance.LineSpacing,
             contentWidth,
             contentHeight,
-            dpi);
+            dpi,
+            PageLineStyle(appearance));
 
         if (_pages.Pages.Count == 0)
         {
@@ -1205,6 +1287,10 @@ public partial class MainWindow : Window
         return (Math.Max(60, width), Math.Max(80, height), dpi);
     }
 
+    /// <summary>Как строка выглядит в редакторе: страница должна считаться по настоящему кеглю текста.</summary>
+    private Func<string, LineStyle> PageLineStyle(EditorAppearance appearance) =>
+        line => EditorDocument.LineStyle(line, appearance, RenderMarkup);
+
     private void ShowPage(int index) => ShowPage(index, 0);
 
     private void ShowPage(int index, int caretInPage)
@@ -1225,7 +1311,7 @@ public partial class MainWindow : Window
         _rendering = true;
         try
         {
-            SetDocument(Editor, EditorDocument.Build(text, Appearance(), MarkersEnabled), caret);
+            SetDocument(Editor, EditorDocument.Build(text, Appearance(), RenderMarkup), caret);
         }
         finally
         {
@@ -1273,7 +1359,7 @@ public partial class MainWindow : Window
         _committing = true;
         try
         {
-            var text = EditorDocument.Extract(Editor.Document, MarkersEnabled);
+            var text = EditorDocument.Extract(Editor.Document);
             var (caretLine, caretColumn) = CaretLineAndColumn();
 
             // строка исходного текста между страницами остаётся одна: лишний перевод убираем
@@ -1302,7 +1388,8 @@ public partial class MainWindow : Window
                 appearance.LineSpacing,
                 contentWidth,
                 contentHeight,
-                dpi);
+                dpi,
+                PageLineStyle(appearance));
 
             _pages = pages;
             if (pages.Pages.Count == 0)
@@ -1432,7 +1519,7 @@ public partial class MainWindow : Window
         {
             text = box.Selection.IsEmpty
                 ? string.Empty
-                : EditorDocument.ExtractRange(box.Document, box.Selection.Start, box.Selection.End, emitMarkers: true);
+                : EditorDocument.ExtractRange(box.Document, box.Selection.Start, box.Selection.End);
         }
         catch (Exception)
         {
@@ -1486,6 +1573,14 @@ public partial class MainWindow : Window
         var box = ActiveEditor;
         Keyboard.Focus(box);
 
+        // Текст с разметкой форматируется самими символами разметки: «**» и «*» остаются
+        // в строке, поэтому форматирование видно и оно попадает в файл как есть.
+        if (RenderMarkup)
+        {
+            ToggleMarkupText(box, bold ? MarkdownInline.BoldMarker : MarkdownInline.ItalicMarker);
+            return;
+        }
+
         try
         {
             if (bold) EditingCommands.ToggleBold.Execute(null, box);
@@ -1508,7 +1603,151 @@ public partial class MainWindow : Window
         _dirty = true;
         _lastEdit = DateTime.Now;
 
-        if (!MarkersEnabled) UpdateSaveState(Loc.T("Status.MarkersEditorOnly"));
+        UpdateSaveState(Loc.T("Status.MarkersEditorOnly"));
+    }
+
+    /// <summary>
+    /// Жирный/курсив через разметку: вокруг выделения ставятся символы «**» или «*»,
+    /// а если они уже стоят вокруг — снимаются. Курсор без выделения получает пустую
+    /// пару маркеров, и всё, что напечатается дальше, окажется форматированным.
+    /// </summary>
+    private void ToggleMarkupText(RichTextBox box, string marker)
+    {
+        var first = box.Selection.IsEmpty ? box.CaretPosition : box.Selection.Start;
+        var last = box.Selection.IsEmpty ? box.CaretPosition : box.Selection.End;
+        var appearance = Appearance();
+
+        var plans = new List<MarkupPlan>();
+
+        try
+        {
+            foreach (var block in box.Document.Blocks)
+            {
+                if (block is not Paragraph paragraph) continue;
+
+                // Строки вне выделения не трогаем. Строгое сравнение нужно, чтобы абзац,
+                // на краю которого стоит курсор, всё же попал в обработку.
+                if (paragraph.ContentEnd.CompareTo(first) < 0) continue;
+                if (paragraph.ContentStart.CompareTo(last) > 0) continue;
+
+                string whole = ParagraphText(paragraph);
+
+                // Пустая строка получает пустую пару маркеров только если курсор стоит в ней;
+                // пустые строки внутри длинного выделения остаются как были.
+                if (whole.Length == 0 && !box.Selection.IsEmpty) continue;
+
+                int from = Math.Clamp(OffsetInParagraph(paragraph, first), 0, whole.Length);
+                int to = Math.Clamp(OffsetInParagraph(paragraph, last), 0, whole.Length);
+                if (to < from) (from, to) = (to, from);
+
+                plans.Add(WrapMarkup(paragraph, whole, marker, from, to));
+            }
+        }
+        catch (Exception)
+        {
+            UpdateSaveState(Loc.T("Status.FormattingUnavailable"));
+            return;
+        }
+
+        if (plans.Count == 0) return;
+
+        bool caretOnly = box.Selection.IsEmpty;
+
+        bool grouped = false;
+        _restyling = true;
+        try
+        {
+            box.BeginChange();
+            grouped = true;
+
+            foreach (var plan in plans)
+                EditorDocument.RebuildParagraph(plan.Paragraph, plan.Text, appearance, parseMarkdownInline: true);
+
+            if (caretOnly)
+            {
+                box.CaretPosition = CaretInParagraph(plans[0].Paragraph, plans[0].Caret);
+            }
+            else
+            {
+                box.Selection.Select(
+                    CaretInParagraph(plans[0].Paragraph, plans[0].Start),
+                    CaretInParagraph(plans[^1].Paragraph, plans[^1].End));
+            }
+        }
+        catch (Exception)
+        {
+            UpdateSaveState(Loc.T("Status.FormattingUnavailable"));
+        }
+        finally
+        {
+            _restyling = false;
+            if (grouped)
+            {
+                try { box.EndChange(); } catch (Exception) { /* с отменой может быть беда — ввод важнее */ }
+            }
+        }
+
+        _dirty = true;
+        _lastEdit = DateTime.Now;
+    }
+
+    /// <summary>Один абзац с добавленными (или снятыми) маркерами и места, куда вернуть выделение.</summary>
+    private readonly record struct MarkupPlan(Paragraph Paragraph, string Text, int Start, int End, int Caret);
+
+    private static MarkupPlan WrapMarkup(Paragraph paragraph, string line, string marker, int from, int to)
+    {
+        string head = line.Substring(0, from);
+        string body = line.Substring(from, to - from);
+        string tail = line.Substring(to);
+
+        // Выделение уже обёрнуто этим маркером — снимаем его.
+        if (body.Length >= 2 * marker.Length && StartsMarkerRun(body, marker) && EndsMarkerRun(body, marker))
+        {
+            string inner = body.Substring(marker.Length, body.Length - 2 * marker.Length);
+            return new MarkupPlan(paragraph, head + inner + tail, head.Length, head.Length + inner.Length, head.Length);
+        }
+
+        // Маркеры стоят снаружи выделения, а внутри только текст — снимаем их.
+        if (EndsMarkerRun(head, marker) && StartsMarkerRun(tail, marker))
+        {
+            string newHead = head.Substring(0, head.Length - marker.Length);
+            string newTail = tail.Substring(marker.Length);
+            return new MarkupPlan(paragraph, newHead + body + newTail, newHead.Length, newHead.Length + body.Length, newHead.Length);
+        }
+
+        return new MarkupPlan(
+            paragraph,
+            head + marker + body + marker + tail,
+            head.Length,
+            head.Length + marker.Length + body.Length,
+            head.Length + marker.Length);
+    }
+
+    /// <summary>
+    /// Строка начинается маркером именно этого вида: одиночная звёздочка для курсива,
+    /// но не «**» — они относятся к жирному.
+    /// </summary>
+    private static bool StartsMarkerRun(string text, string marker)
+    {
+        if (!text.StartsWith(marker, StringComparison.Ordinal)) return false;
+        return marker.Length == 2 || text.Length <= marker.Length || text[marker.Length] != '*';
+    }
+
+    private static bool EndsMarkerRun(string text, string marker)
+    {
+        if (!text.EndsWith(marker, StringComparison.Ordinal)) return false;
+        return marker.Length == 2 || text.Length <= marker.Length || text[text.Length - marker.Length - 1] != '*';
+    }
+
+    private static string ParagraphText(Paragraph paragraph) =>
+        (new TextRange(paragraph.ContentStart, paragraph.ContentEnd).Text ?? string.Empty).TrimEnd('\n', '\r');
+
+    private static int OffsetInParagraph(Paragraph paragraph, TextPointer pointer)
+    {
+        if (pointer.CompareTo(paragraph.ContentStart) <= 0) return 0;
+        if (pointer.CompareTo(paragraph.ContentEnd) >= 0) return ParagraphText(paragraph).Length;
+
+        return (new TextRange(paragraph.ContentStart, pointer).Text ?? string.Empty).TrimEnd('\n', '\r').Length;
     }
 
     private void ChangeFontSize(double delta)
@@ -1532,7 +1771,9 @@ public partial class MainWindow : Window
     {
         if (_rendering) return;
 
-        TryAutoReplaceAtCaret();
+        // Сначала автозамена символов: она сама перерисовывает абзац целиком.
+        // Если она ничего не меняла, абзац под курсором перерисовывается ради разметки.
+        if (!TryAutoReplaceAtCaret()) RestyleCaretParagraph();
 
         if (_settings.PaginateMode)
         {
@@ -1554,49 +1795,146 @@ public partial class MainWindow : Window
     /// «...» — «…», прямые кавычки становятся парными. Правится только тот абзац, где стоит
     /// курсор, и только когда текст изменил сам пользователь: открытый файл не переписывается.
     /// </summary>
-    private void TryAutoReplaceAtCaret()
+    private bool TryAutoReplaceAtCaret()
     {
-        if (_autoReplacing || _restoringPosition || _committing) return;
-        if (!_settings.AutoReplaceEnabled) return;
+        if (_autoReplacing || _restyling || _restoringPosition || _committing) return false;
+        if (!_settings.AutoReplaceEnabled) return false;
 
         var rules = _settings.AutoReplaceRules;
         bool smartQuotes = _settings.AutoReplaceQuotes;
-        if (!smartQuotes && AutoReplace.ActiveRules(rules).Count == 0) return;
+        if (!smartQuotes && AutoReplace.ActiveRules(rules).Count == 0) return false;
+
+        var box = ActiveEditor;
+        var caret = box.CaretPosition;
+        var paragraph = caret.Paragraph;
+        if (paragraph is null) return false;
+
+        string text = ParagraphText(paragraph);
+        if (text.Length == 0) return false;
+
+        int caretInParagraph = OffsetInParagraph(paragraph, caret);
+
+        var (replaced, caretAfter) = AutoReplace.ApplyWithCaret(text, rules, smartQuotes, caretInParagraph);
+        if (replaced == text) return false;
+
+        _autoReplacing = true;
+        try
+        {
+            // Абзац остаётся тот же (его отступ, межстрочный интервал и поля не меняются):
+            // меняются только его части, ровно так же, как их собирает EditorDocument.Build.
+            RewriteParagraph(box, paragraph, replaced, caretAfter);
+        }
+        finally
+        {
+            _autoReplacing = false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Разметка появляется сразу при наборе: абзац под курсором собирается заново из своего
+    /// текста. Символы разметки при этом остаются на месте, курсор тоже возвращается туда же.
+    /// </summary>
+    private void RestyleCaretParagraph()
+    {
+        if (_restyling || _autoReplacing || _restoringPosition || _committing) return;
+        if (!RenderMarkup) return;
 
         var box = ActiveEditor;
         var caret = box.CaretPosition;
         var paragraph = caret.Paragraph;
         if (paragraph is null) return;
 
-        var whole = new TextRange(paragraph.ContentStart, paragraph.ContentEnd).Text ?? string.Empty;
-        string text = whole.TrimEnd('\n', '\r');
-        if (text.Length == 0) return;
+        string text;
+        int caretInParagraph;
+        int selectionStart = -1;
+        int selectionEnd = -1;
 
-        int caretInParagraph = (new TextRange(paragraph.ContentStart, caret).Text ?? string.Empty).TrimEnd('\n', '\r').Length;
-
-        var (replaced, caretAfter) = AutoReplace.ApplyWithCaret(text, rules, smartQuotes, caretInParagraph);
-        if (replaced == text) return;
-
-        _autoReplacing = true;
-        bool grouped = false;
         try
         {
-            // Абзац остаётся тот же (его отступ, межстрочный интервал и поля не меняются):
-            // меняются только его части, ровно так же, как их собирает EditorDocument.Build.
-            box.BeginChange();
-            grouped = true;
+            text = ParagraphText(paragraph);
+            caretInParagraph = OffsetInParagraph(paragraph, caret);
 
-            paragraph.Inlines.Clear();
-            MarkdownInline.AddToParagraph(paragraph, replaced, MarkersEnabled);
-            box.CaretPosition = CaretInParagraph(paragraph, caretAfter);
+            var selection = box.Selection;
+            if (!selection.IsEmpty && ReferenceEquals(selection.Start.Paragraph, paragraph))
+            {
+                selectionStart = OffsetInParagraph(paragraph, selection.Start);
+                selectionEnd = OffsetInParagraph(paragraph, selection.End);
+            }
         }
         catch (Exception)
         {
-            // автозамена не должна ломать набор текста
+            return;
+        }
+
+        // Абзац уже собран ровно из этой строки: менять нечего. Это же не даёт перерисовке
+        // повторяться, когда событие изменения текста приходит после неё самой.
+        if (!(paragraph.Tag is ParagraphMarkup rendered && rendered.Line == text))
+            RewriteParagraph(box, paragraph, text, caretInParagraph, selectionStart, selectionEnd);
+
+        // После Enter редактор создаёт новый абзац сам, и он может унести форматирование соседней
+        // строки: заголовок не «переезжает» на следующую строку, а разбитая Enter'ом строка не
+        // остаётся со старым кеглем. Смотрим абзацы вокруг курсора и собираем каждый из его же текста.
+        RestyleNeighbour(box, paragraph.PreviousBlock as Paragraph);
+        RestyleNeighbour(box, paragraph.NextBlock as Paragraph);
+    }
+
+    /// <summary>Соседний абзац пересобирается только если он не собран из своего теперешнего текста.
+    /// Курсор при этом не двигается: правим не ту строку, в которой он стоит.</summary>
+    private void RestyleNeighbour(RichTextBox box, Paragraph? neighbour)
+    {
+        if (neighbour is null) return;
+
+        string line = ParagraphText(neighbour);
+        if (neighbour.Tag is ParagraphMarkup built && built.Line == line) return;
+
+        RewriteParagraph(box, neighbour, line, -1);
+    }
+
+    /// <summary>
+    /// Перезаписывает части абзаца, не трогая сам абзац: его отступ, межстрочный интервал
+    /// и его место в документе остаются прежними. Курсор возвращается туда же; выделение —
+    /// если оно было (selectionStart < 0 значит выделения не было). caretOffset < 0 — курсор
+    /// остаётся там, где был, потому что правим соседний абзац.
+    /// </summary>
+    private void RewriteParagraph(RichTextBox box, Paragraph paragraph, string text, int caretOffset,
+        int selectionStart = -1, int selectionEnd = -1)
+    {
+        var caretBefore = box.CaretPosition;
+
+        bool grouped = false;
+        _restyling = true;
+        try
+        {
+            box.BeginChange();
+            grouped = true;
+
+            EditorDocument.RebuildParagraph(paragraph, text, Appearance(), RenderMarkup);
+
+            if (selectionStart >= 0 && selectionEnd > selectionStart)
+            {
+                box.Selection.Select(
+                    CaretInParagraph(paragraph, selectionStart),
+                    CaretInParagraph(paragraph, selectionEnd));
+            }
+            else if (caretOffset >= 0)
+            {
+                box.CaretPosition = CaretInParagraph(paragraph, caretOffset);
+            }
+            else
+            {
+                // абзац правим чужой: курсор трогать нельзя
+                box.CaretPosition = caretBefore;
+            }
+        }
+        catch (Exception)
+        {
+            // перерисовка абзаца не должна ломать набор текста
         }
         finally
         {
-            _autoReplacing = false;
+            _restyling = false;
             if (grouped)
             {
                 try { box.EndChange(); } catch (Exception) { /* с отменой может быть беда — ввод важнее */ }
@@ -1608,17 +1946,42 @@ public partial class MainWindow : Window
     {
         if (offset <= 0) return paragraph.ContentStart;
 
-        int length = (new TextRange(paragraph.ContentStart, paragraph.ContentEnd).Text ?? string.Empty)
-            .TrimEnd('\n', '\r').Length;
+        // Символы считаем сами по кускам текста абзаца: GetPositionAtOffset на границе между
+        // кусками разметки («**» и словом) ставит каретку на символ раньше нужного места.
+        foreach (Run run in LeafRuns(paragraph))
+        {
+            int length = run.Text.Length;
 
-        // Тот же край абзаца, что и в OffsetToTextPointer: на границе курсор ставим в конец абзаца.
-        if (offset >= length) return paragraph.ContentEnd;
+            if (offset < length)
+                return run.ContentStart.GetPositionAtOffset(offset, LogicalDirection.Forward) ?? run.ContentStart;
+            if (offset == length) return run.ContentEnd;
 
-        var pointer = paragraph.ContentStart.GetPositionAtOffset(offset, LogicalDirection.Forward);
-        if (pointer is not null) return pointer;
+            offset -= length;
+        }
 
-        var before = paragraph.ContentStart.GetPositionAtOffset(offset - 1, LogicalDirection.Forward);
-        return before ?? paragraph.ContentEnd;
+        return paragraph.ContentEnd;
+    }
+
+    /// <summary>Куски текста абзаца в том порядке, в каком они стоят (курсив и жирный — внутри).</summary>
+    private static IEnumerable<Run> LeafRuns(Paragraph paragraph)
+    {
+        foreach (Inline inline in paragraph.Inlines)
+            foreach (Run run in LeafRuns(inline)) yield return run;
+    }
+
+    private static IEnumerable<Run> LeafRuns(Inline inline)
+    {
+        if (inline is Run run)
+        {
+            yield return run;
+            yield break;
+        }
+
+        if (inline is Span span)
+        {
+            foreach (Inline nested in span.Inlines)
+                foreach (Run nestedRun in LeafRuns(nested)) yield return nestedRun;
+        }
     }
 
     // ------------------------------------------------------------------ кнопки
