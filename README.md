@@ -138,14 +138,17 @@ opacity. The default picture is a bamboo grove in the lower right corner: the sa
 the background but in a darker shade; it is drawn as vector art, so it stays crisp on any
 monitor. Your own picture is stretched over the whole window.
 
-**Markup.** `**bold**`, `*italic*` and `#`…`######` headings live in the file and remain the
-source of truth. In the editor they are drawn formatted — the bold words are bold, the italic
-words are italic, a heading line is bold and bigger — while the `**`, the `*` and the `#`
+**Markup.** `**bold**`, `*italic*`, `***bold and italic at once***` and `#`…`######` headings live
+in the file and remain the source of truth. In the editor they are drawn formatted — the bold
+words are bold, the italic words are italic, words wrapped in three stars are bold and italic
+together, a heading line is bold and bigger — while the `**`, the `*` and the `#`
 themselves stay visible in the text, exactly as they are written in the file. Heading sizes step
 down from the size of ordinary text: level 1 is only a little bigger than a paragraph, level 2
 and level 3 a little less, level 4 is the same size and bold, levels 5 and 6 are smaller than
-ordinary text. `Ctrl+B` and `Ctrl+I` put `**` and `*` around the selected words; pressed again
-over the same words they take the markers away, and with nothing selected they leave an empty
+ordinary text. `Ctrl+B` and `Ctrl+I` put `**` and `*` around the selected words and work on top of
+each other: `*word*` plus `Ctrl+B` becomes `***word***`, drawn bold and italic at once, and a
+second press only takes away its own layer — `Ctrl+I` over it leaves `**word**` drawn bold,
+`Ctrl+B` leaves `*word*` drawn italic. With nothing selected they leave an empty
 pair at the cursor. The formatting appears while you type: a line becomes a heading as soon as
 its `#` and a space are there. In plain text the markers work too, when the matching setting is
 on. The whole feature can be switched off in the settings dialog under **Text appearance**
@@ -274,7 +277,7 @@ src\NovelEditor\bin\Debug\net8.0-windows\NovelEditor.exe --fix "D:\MyBook"
 ```
 
 The checks return a non-zero exit code when something fails and print a summary line such as
-`Total: 123 ok, 0 failed` for the core checks and `Total: 68 ok, 0 failed` for the interface
+`Total: 127 ok, 0 failed` for the core checks and `Total: 72 ok, 0 failed` for the interface
 checks. Both checks pin the interface language to the default one, so their result does not
 depend on your settings. The interface check restores the global settings file and deletes its
 temporary folder. If the output is redirected to a file, read it in PowerShell like this:
@@ -304,19 +307,28 @@ bad rules are cleaned out of the list, and that the rules survive the trip throu
 file — including a settings file written before this feature existed.
 
 The markup checks cover how the editor draws the text: that `**` and `*` stay in the text as
-ordinary characters while the words between them are bold or italic, that a heading line keeps
+ordinary characters while the words between them are bold or italic, that `***text***` becomes one
+piece that is bold and italic at the same time (in the editor and in the exported HTML and FB2),
+that `*italic*` inside `**bold**` comes out bold italic, that a heading line keeps
 its `#`, is bold and bigger, that the six heading sizes go down in order and that the fifth and
 the sixth are smaller than ordinary text, that reading a chapter back gives exactly the file that
-was written, and that switching the feature off makes every line ordinary. In the interface they
+was written, and that switching the feature off makes every line ordinary. They also cover the
+crash that used to happen when the program started: recomputing the heading sizes changes the
+formatting of a paragraph, the editor answers such a change by rewriting that paragraph and adding
+or removing a block in the middle of the walk over the paragraphs — the walk now goes over a
+snapshot and survives it. In the interface they
 also cover `Ctrl+B` and `Ctrl+I` putting the markers around the selection and taking them off
-again, an empty pair of markers appearing at the cursor when nothing is selected, a heading that
+again, one layer over the other (`Ctrl+B` over `*word*` giving `***word***` drawn bold italic,
+`Ctrl+I` there taking only the italic layer away), an empty pair of markers appearing at the
+cursor when nothing is selected, a heading that
 starts being formatted while it is typed, that the file of the chapter still holds the same `**`
-and `#` after all of it, and the check box in the settings dialog storing the setting.
+and `#` after all of it, that changing font size or colour leaves the text under the cursor
+unchanged, and the check box in the settings dialog storing the setting.
 
 ## Limits
 
-- Markdown is understood in a simplified way: paragraphs, `**bold**`, `*italic*`, `#` headings,
-  bulleted and numbered lists; quotes, footnotes and images are not marked up.
+- Markdown is understood in a simplified way: paragraphs, `**bold**`, `*italic*`, `***both***`,
+  `#` headings, bulleted and numbered lists; quotes, footnotes and images are not marked up.
 - The heading sizes in the editor are fixed steps from the text size and are only how the screen
   looks: the file keeps the `#` characters and nothing about size.
 - A line that begins with a hyphen and a space is a list item. Dialogue marked with a hyphen

@@ -22,13 +22,16 @@ public enum ListKind
 public readonly record struct ListMarker(ListKind Kind, int Number, int Indent, string Text);
 
 /// <summary>
-/// Минимальный разбор markdown-разметки: **жирный** и *курсив*.
+/// Минимальный разбор markdown-разметки: **жирный**, *курсив* и ***жирный курсив***.
 /// Используется и для показа в редакторе, и для экспорта в FB2.
 /// </summary>
 public static class MarkdownInline
 {
     public const string BoldMarker = "**";
     public const string ItalicMarker = "*";
+
+    /// <summary>Жирный и курсив сразу: «***текст***».</summary>
+    public const string BoldItalicMarker = "***";
 
     public static List<InlineToken> Parse(string line)
     {
@@ -66,6 +69,22 @@ public static class MarkdownInline
         int i = 0;
         while (i < text.Length)
         {
+            // «***текст***» — жирный и курсив сразу. Без этого случая тройная звёздочка
+            // разобралась бы как жирный с осиротевшей звёздочкой внутри.
+            if (text[i] == '*' && i + 2 < text.Length && text[i + 1] == '*' && text[i + 2] == '*')
+            {
+                int end = text.IndexOf("***", i + 3, StringComparison.Ordinal);
+                if (end > i + 2)
+                {
+                    Flush();
+                    if (keepMarkers) output.Add(new InlineToken(BoldItalicMarker, bold, italic));
+                    Collect(text.Substring(i + 3, end - i - 3), true, true, output, keepMarkers);
+                    if (keepMarkers) output.Add(new InlineToken(BoldItalicMarker, bold, italic));
+                    i = end + 3;
+                    continue;
+                }
+            }
+
             if (text[i] == '*' && i + 1 < text.Length && text[i + 1] == '*')
             {
                 int end = text.IndexOf("**", i + 2, StringComparison.Ordinal);

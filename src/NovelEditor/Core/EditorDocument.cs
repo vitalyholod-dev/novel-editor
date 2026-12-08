@@ -293,7 +293,10 @@ public static class EditorDocument
         document.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
         document.Foreground = appearance.Foreground;
 
-        foreach (var block in document.Blocks)
+        // Перечисляем снимок абзацев, а не живой Blocks: смену формата абзаца RichTextBox
+        // может обработать собственным TextChanged, и тот вправе добавить или убрать блок —
+        // по живому перечислению такое падает («Семейство изменено…»).
+        foreach (var block in document.Blocks.ToArray())
         {
             if (block is not Paragraph paragraph) continue;
 

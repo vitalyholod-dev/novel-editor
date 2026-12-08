@@ -471,6 +471,36 @@ public static class UiSelfTest
                 && window.EditorRunsForTest().Any(run => run.Text == "жирное слово" && run.Italic && !run.Bold),
                 italicised);
 
+            // Жирный поверх курсива: Ctrl+B по выделению «*слово*» даёт «***слово***»,
+            // и текст становится сразу и жирным, и курсивным. Символы разметки остаются в тексте.
+            window.SelectRangeForTest(0, italicised.Length);
+            window.ToggleBoldForTest();
+            string bothText = window.ActiveEditorText();
+            var bothRuns = window.EditorRunsForTest();
+            Check("окно: Ctrl+B поверх курсива даёт ***слово*** — текст сразу жирный и курсивный",
+                bothText == "***жирное слово***"
+                && bothRuns.Any(run => run.Text == "жирное слово" && run.Bold && run.Italic)
+                && bothRuns.Count(run => run.Text == "***" && !run.Bold && !run.Italic) == 2,
+                bothText);
+
+            // Снятие работает по слоям: Ctrl+I убирает слой курсива, жирный остаётся.
+            window.SelectRangeForTest(0, bothText.Length);
+            window.ToggleItalicForTest();
+            string boldOnly = window.ActiveEditorText();
+            Check("окно: Ctrl+I по ***слово*** снимает только слой курсива — остаётся ** и жирный",
+                boldOnly == "**жирное слово**"
+                && window.EditorRunsForTest().Any(run => run.Text == "жирное слово" && run.Bold && !run.Italic),
+                boldOnly);
+
+            window.SelectRangeForTest(0, boldOnly.Length);
+            window.ToggleItalicForTest();
+            window.SelectRangeForTest(0, window.ActiveEditorText().Length);
+            window.ToggleBoldForTest();
+            Check("окно: Ctrl+B по ***слово*** снимает слой жирного — остаётся * и курсив",
+                window.ActiveEditorText() == "*жирное слово*"
+                && window.EditorRunsForTest().Any(run => run.Text == "жирное слово" && run.Italic && !run.Bold),
+                window.ActiveEditorText());
+
             window.SelectRangeForTest(0, italicised.Length);
             window.ToggleItalicForTest();
             window.GoNextChapter();
@@ -522,6 +552,30 @@ public static class UiSelfTest
             Check("окно: форматирование разметки не меняет файл главы — те же ** и # в файле",
                 savedChapter == markupChapter.TrimEnd('\n'),
                 Tail(savedChapter));
+
+            // Пересчёт кеглей при смене внешнего вида не должен менять текст и не должен ронять
+            // редактор: раньше абзац под курсором перерисовывался посреди перечисления абзацев,
+            // и перечисление падало («Семейство изменено, выполнение операции перечисления невозможно»).
+            bool autoReplaceWasOn = window.GlobalSettings.AutoReplaceEnabled;
+            double fontSizeWas = window.GlobalSettings.FontSize;
+            window.GlobalSettings.AutoReplaceEnabled = false;
+            window.GoToChapter(0);
+            window.TypeTextAtCaretForTest("\nон сказал-- это верно");
+            string beforeAppearance = window.ActiveEditorText();
+            window.GlobalSettings.AutoReplaceEnabled = true;
+            window.GlobalSettings.FontSize = fontSizeWas + 3;
+            window.ApplySettingsNow();
+            var sizedRuns = window.EditorRunsForTest();
+            string afterAppearance = window.ActiveEditorText();
+            Check("окно: смена внешнего вида не переписывает абзац под курсором",
+                afterAppearance == beforeAppearance
+                && !afterAppearance.Contains("— это верно")
+                && sizedRuns.Where(run => run.Level == 0).All(run => run.Size > ordinarySize + 1)
+                && sizedRuns.Any(run => run.Level == 1 && run.Bold && run.Size > ordinarySize + 1),
+                $"{Tail(afterAppearance)} / кегль {sizedRuns.FirstOrDefault(run => run.Level == 0).Size} против {ordinarySize}");
+            window.GlobalSettings.AutoReplaceEnabled = autoReplaceWasOn;
+            window.GlobalSettings.FontSize = fontSizeWas;
+            window.ApplySettingsNow();
 
             window.OpenBook(root, false);
 

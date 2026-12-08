@@ -939,6 +939,60 @@ public static class SelfTest
             Check("настройки: выключенное форматирование разметки доходит до settings.json и обратно",
                   markupRead.ShowMarkdownMarkup == false && new AppSettings().ShowMarkdownMarkup,
                   markupRead.ShowMarkdownMarkup.ToString());
+
+            var threeStar = "Строка с ***жирным курсивом*** внутри";
+            var threeDoc = EditorDocument.Build(threeStar, look, parseMarkdownInline: true);
+            var threePieces = new List<(string Text, bool Bold, bool Italic)>();
+            foreach (var paragraph in threeDoc.Blocks.OfType<Documents.Paragraph>())
+                ReadPieces(paragraph.Inlines, false, false, threePieces);
+
+            Check("разметка: ***текст*** становится сразу жирным и курсивным, звёздочки остаются",
+                  EditorDocument.Extract(threeDoc) == threeStar
+                  && threePieces.Any(piece => piece.Text == "жирным курсивом" && piece.Bold && piece.Italic)
+                  && threePieces.Count(piece => piece.Text == "***" && !piece.Bold && !piece.Italic) == 2,
+                  string.Join("|", threePieces.Select(piece => piece.Text + (piece.Bold ? "B" : "") + (piece.Italic ? "I" : ""))));
+
+            var threeTokens = MarkdownInline.Parse(threeStar);
+            Check("разметка: при экспорте ***текст*** — один кусок и жирный, и курсивный, без звёздочек",
+                  threeTokens.Count(token => token.Text == "жирным курсивом" && token.Bold && token.Italic) == 1
+                  && threeTokens.All(token => !token.Text.Contains('*')),
+                  string.Join("|", threeTokens.Select(token => token.Text)));
+
+            var nestedTokens = MarkdownInline.Parse("**жирный *курсив* снова**");
+            Check("разметка: *курсив* внутри **жирного** становится жирным курсивом",
+                  nestedTokens.Any(token => token.Text == "курсив" && token.Bold && token.Italic)
+                  && nestedTokens.Any(token => token.Text == "жирный " && token.Bold && !token.Italic),
+                  string.Join("|", nestedTokens.Select(token => token.Text + (token.Bold ? "B" : "") + (token.Italic ? "I" : ""))));
+
+            // Пересчёт кеглей перечисляет абзацы и меняет их формат: редактор на такую смену
+            // поднимает TextChanged, и обработчик текста вправе перерисовать абзац, добавив или убрав
+            // блок. По живому Blocks перечисление на этом месте падает
+            // («Семейство изменено, выполнение операции перечисления невозможно») — так и вылетало при запуске.
+            var reentrantDoc = new Documents.FlowDocument();
+            var watched = new ReentrantParagraph { FontSize = 17, Host = reentrantDoc };
+            reentrantDoc.Blocks.Add(watched);
+            reentrantDoc.Blocks.Add(new Documents.Paragraph(new Documents.Run("абзац до изменения")));
+            var biggerLook = new EditorAppearance(new FontFamily("Segoe UI"), 21, 40, 1.45, Brushes.Black, Brushes.Transparent);
+
+            bool reentrantSurvived;
+            string reentrantProblem = "";
+            try
+            {
+                EditorDocument.ApplyAppearance(reentrantDoc, biggerLook, parseMarkdownInline: true);
+                reentrantSurvived = true;
+            }
+            catch (Exception error)
+            {
+                reentrantSurvived = false;
+                reentrantProblem = error.Message;
+            }
+            watched.Host = null;
+
+            Check("пересчёт кеглей переживает то, что смена формата абзаца добавляет в документ ещё абзац",
+                  reentrantSurvived && watched.Fired > 0
+                  && reentrantDoc.Blocks.Count == 3
+                  && EditorDocument.Extract(reentrantDoc).Contains("абзац из обработчика"),
+                  reentrantProblem == "" ? $"смен формата: {watched.Fired}, абзацев: {reentrantDoc.Blocks.Count}" : reentrantProblem);
         }
 
         Console.WriteLine(Loc.T("Check.Summary", passed, failed));
@@ -950,5 +1004,26 @@ public static class SelfTest
         }
 
         return failed == 0 ? 0 : 1;
+    }
+}
+
+/// <summary>
+/// Абзац, который на смену собственного кегля сам добавляет абзац в документ — как это делает
+/// обработчик текста в окне редактора. Нужен, чтобы проверить перечисление абзацев на устойчивость.
+/// </summary>
+internal sealed class ReentrantParagraph : Documents.Paragraph
+{
+    public Documents.FlowDocument? Host;
+    public int Fired;
+
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+
+        // Один раз: добавленный абзац тоже меняет формат, и пошло бы по кругу.
+        if (e.Property != Documents.TextElement.FontSizeProperty || Host is null || Fired > 0) return;
+
+        Host.Blocks.Add(new Documents.Paragraph(new Documents.Run("абзац из обработчика")));
+        Fired++;
     }
 }

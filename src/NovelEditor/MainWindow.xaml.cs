@@ -172,19 +172,46 @@ public partial class MainWindow : Window
             if (block is not Paragraph paragraph) continue;
             int level = paragraph.Tag is ParagraphMarkup markup ? markup.Level : 0;
 
-            foreach (Inline inline in paragraph.Inlines)
-            {
-                string text = inline is Run run
-                    ? run.Text
-                    : (new TextRange(inline.ContentStart, inline.ContentEnd).Text ?? string.Empty);
-
-                if (text.Length == 0) continue;
-                result.Add((level, text, InheritedFontSize(inline, paragraph),
-                    InheritedBold(inline), InheritedItalic(inline)));
-            }
+            // Жирный и курсив могут быть вложенными друг в друга: «***слово***» — это Bold внутри
+            // Italic, поэтому частицу с её форматом собираем спуском вниз по вложениям, а не только
+            // с верхнего уровня, и начинаем с формата самого абзаца (заголовок жирный именно им).
+            CollectRuns(paragraph.Inlines, paragraph, level,
+                InheritedBold(paragraph), InheritedItalic(paragraph), result);
         }
 
         return result;
+    }
+
+    private static void CollectRuns(
+        InlineCollection inlines,
+        Paragraph paragraph,
+        int level,
+        bool bold,
+        bool italic,
+        List<(int, string, double, bool, bool)> output)
+    {
+        foreach (Inline inline in inlines)
+        {
+            bool nowBold = bold || inline is Bold;
+            bool nowItalic = italic || inline is Italic;
+
+            if (inline is Run run)
+            {
+                if (run.Text.Length > 0)
+                    output.Add((level, run.Text, InheritedFontSize(run, paragraph), nowBold, nowItalic));
+                continue;
+            }
+
+            if (inline is Span span)
+            {
+                CollectRuns(span.Inlines, paragraph, level, nowBold, nowItalic, output);
+                continue;
+            }
+
+            string text = new TextRange(inline.ContentStart, inline.ContentEnd).Text ?? string.Empty;
+            if (text.Length > 0)
+                output.Add((level, text, InheritedFontSize(inline, paragraph), nowBold, nowItalic));
+        }
     }
 
     private static double InheritedFontSize(DependencyObject? node, Paragraph fallback)
@@ -931,7 +958,32 @@ public partial class MainWindow : Window
         Editor.FontFamily = appearance.FontFamily;
         Editor.FontSize = appearance.FontSize;
         Editor.Foreground = appearance.Foreground;
-        if (Editor.Document.Blocks.Count > 0) EditorDocument.ApplyAppearance(Editor.Document, appearance, RenderMarkup);
+
+        // Кегль, отступ и межстрочный интервал абзацев меняем без пересборки текста. RichTextBox
+        // считает любое изменение формата изменением документа и поднимает TextChanged: без guarda
+        // абзац под курсором перерисовывался прямо посреди перечисления абзацев, и перечисление
+        // падало с «Семейство изменено, выполнение операции перечисления невозможно».
+        bool rendering = _rendering;
+        _rendering = true;
+        bool grouped = false;
+        try
+        {
+            Editor.BeginChange();
+            grouped = true;
+            if (Editor.Document.Blocks.Count > 0) EditorDocument.ApplyAppearance(Editor.Document, appearance, RenderMarkup);
+        }
+        catch (Exception)
+        {
+            // внешний вид вторичен: не удалось пересчитать кегли — пусть текст останется как есть
+        }
+        finally
+        {
+            if (grouped)
+            {
+                try { Editor.EndChange(); } catch (Exception) { /* с отменой может быть беда — ввод важнее */ }
+            }
+            _rendering = rendering;
+        }
 
         ApplyBackdrop();
         UpdateStatus();
@@ -1575,23 +1627,25 @@ public partial class MainWindow : Window
 
         // Текст с разметкой форматируется самими символами разметки: «**» и «*» остаются
         // в строке, поэтому форматирование видно и оно попадает в файл как есть.
+        // Оба признака применяются отдельно: жирный плюс курсив дают «***текст***».
         if (RenderMarkup)
         {
-            ToggleMarkupText(box, bold ? MarkdownInline.BoldMarker : MarkdownInline.ItalicMarker);
+            if (bold) ToggleMarkupText(box, MarkdownInline.BoldMarker);
+            if (italic) ToggleMarkupText(box, MarkdownInline.ItalicMarker);
             return;
         }
 
         try
         {
             if (bold) EditingCommands.ToggleBold.Execute(null, box);
-            else EditingCommands.ToggleItalic.Execute(null, box);
+            if (italic) EditingCommands.ToggleItalic.Execute(null, box);
         }
         catch (Exception)
         {
             try
             {
                 if (bold) box.Selection.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeights.Bold);
-                else box.Selection.ApplyPropertyValue(TextElement.FontStyleProperty, FontStyles.Italic);
+                if (italic) box.Selection.ApplyPropertyValue(TextElement.FontStyleProperty, FontStyles.Italic);
             }
             catch (Exception)
             {
@@ -1724,19 +1778,34 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Строка начинается маркером именно этого вида: одиночная звёздочка для курсива,
-    /// но не «**» — они относятся к жирному.
+    /// Строка начинается маркером именно этого вида: одиночная или тройная звёздочка для курсива
+    /// («*текст*» и «***текст***»), две и больше — для жирного. Нечётное число звёздочек
+    /// означает, что снаружи есть слой курсива, и снимать надо именно его.
     /// </summary>
     private static bool StartsMarkerRun(string text, string marker)
     {
-        if (!text.StartsWith(marker, StringComparison.Ordinal)) return false;
-        return marker.Length == 2 || text.Length <= marker.Length || text[marker.Length] != '*';
+        int run = LeadingMarkerRun(text);
+        return marker.Length == 2 ? run >= 2 : run == 1 || run == 3;
     }
 
     private static bool EndsMarkerRun(string text, string marker)
     {
-        if (!text.EndsWith(marker, StringComparison.Ordinal)) return false;
-        return marker.Length == 2 || text.Length <= marker.Length || text[text.Length - marker.Length - 1] != '*';
+        int run = TrailingMarkerRun(text);
+        return marker.Length == 2 ? run >= 2 : run == 1 || run == 3;
+    }
+
+    private static int LeadingMarkerRun(string text)
+    {
+        int run = 0;
+        while (run < text.Length && text[run] == '*') run++;
+        return run;
+    }
+
+    private static int TrailingMarkerRun(string text)
+    {
+        int run = 0;
+        while (run < text.Length && text[text.Length - 1 - run] == '*') run++;
+        return run;
     }
 
     private static string ParagraphText(Paragraph paragraph) =>
