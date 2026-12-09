@@ -8,5 +8,6 @@ obj/
 *.err
 *.tmp
 .selftest/
+.uitype/
 TestResults/
 publish/
