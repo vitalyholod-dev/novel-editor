@@ -464,6 +464,16 @@ public static class SelfTest
                 && core.Contains("<dc:title>Тестовая книга</dc:title>")
                 && core.Contains("Тестовая серия, № 3")
                 && core.Contains("Краткое описание книги."));
+            // Серия в свойствах пишется элементом dc:subject: Word объявляет файл
+            // повреждённым, если в пакете появляется cp:subject, которого в схеме нет.
+            Check("docx: серия записана элементом dc:subject",
+                core.Contains("<dc:subject>") && !core.Contains("cp:subject"), core);
+            Check("docx: каждая часть пакета — корректный XML",
+                parts.All(name =>
+                {
+                    try { XDocument.Parse(Part(name)); return true; } catch (Exception) { return false; }
+                }),
+                string.Join(", ", parts));
         }
 
         // 6. разбивка на страницы

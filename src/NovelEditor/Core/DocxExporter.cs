@@ -94,7 +94,9 @@ public static class DocxExporter
         if (author.Length > 0) xml.Append("<dc:creator>").Append(Escape(author)).Append("</dc:creator>");
 
         var series = ExportNames.SeriesLine(book.ExportSequenceName, book.ExportSequenceNumber);
-        if (series.Length > 0) xml.Append("<cp:subject>").Append(Escape(series)).Append("</cp:subject>");
+        // Серия пишется элементом dc:subject: в пакете docx нет элемента cp:subject,
+        // и Word на нём объявляет весь файл повреждённым.
+        if (series.Length > 0) xml.Append("<dc:subject>").Append(Escape(series)).Append("</dc:subject>");
 
         if (!string.IsNullOrWhiteSpace(book.ExportAnnotation))
         {
