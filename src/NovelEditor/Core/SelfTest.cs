@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using System.Windows;
@@ -362,11 +363,15 @@ public static class SelfTest
             {
                 TextFormat = TextFormatKind.Markdown,
                 ChapterTitleTemplate = "Глава XXX",
-                ExportAuthor = "Автор Тестовый",
+                ExportAuthorFirst = "Автор",
+                ExportAuthorLast = "Тестовый",
                 ExportTitle = "Тестовая книга",
                 ExportGenre = "roman",
+                ExportSequenceName = "Тестовая серия",
+                ExportSequenceNumber = 3,
                 ExportAnnotation = "Краткое описание книги."
             };
+            book.Normalize();
 
             var app = new AppSettings();
             var path = Path.Combine(root, "export.fb2");
@@ -377,10 +382,88 @@ public static class SelfTest
 
             Check("fb2: файл создан", File.Exists(path));
             Check("fb2: корректный XML", doc.Root?.Name.LocalName == "FictionBook", doc.Root?.Name.ToString());
-            Check("fb2: автор и название", xml.Contains("Автор Тестовый") && xml.Contains("Тестовая книга"));
+            Check("fb2: название книги", xml.Contains("Тестовая книга"));
+            Check("fb2: автор разделён на имя и фамилию",
+                xml.Contains("<first-name>Автор</first-name>") && xml.Contains("<last-name>Тестовый</last-name>"));
+            Check("fb2: описание и заголовок книги по схеме",
+                doc.Descendants().Any(e => e.Name.LocalName == "description")
+                && doc.Descendants().Any(e => e.Name.LocalName == "title-info"));
+            Check("fb2: язык книги", doc.Descendants().Any(e => e.Name.LocalName == "lang" && !string.IsNullOrWhiteSpace(e.Value)));
+            Check("fb2: данные о создании документа",
+                doc.Descendants().Any(e => e.Name.LocalName == "document-info")
+                && xml.Contains("<program-used>Novel Editor</program-used>")
+                && xml.Contains("<version>1.0</version>"));
+            Check("fb2: серия и номер книги в серии",
+                xml.Contains("<sequence name=\"Тестовая серия\" number=\"3\""));
             Check("fb2: 2 секции", doc.Descendants().Count(e => e.Name.LocalName == "section") >= 2);
             Check("fb2: strong/emphasis", xml.Contains("<strong>жирным</strong>") && xml.Contains("<emphasis>курсивом</emphasis>"));
             Check("fb2: заголовки внутри главы", xml.Contains("Внутренний заголовок"));
+
+            string IdOfDocument(string file) =>
+                XDocument.Load(file).Descendants().First(e => e.Name.LocalName == "id").Value;
+
+            var again = Path.Combine(root, "export-again.fb2");
+            Fb2Exporter.Export(again, chapters, book, app);
+            Check("fb2: id документа не меняется при повторном экспорте", IdOfDocument(path) == IdOfDocument(again), IdOfDocument(path));
+
+            // старые настройки книги: автор был записан одной строкой — переносим его в имя и фамилию
+            var migrated = new BookSettings { ExportAuthor = "Старый Автор" };
+            migrated.Normalize();
+            Check("fb2: прежний автор одной строкой переносится в имя и фамилию",
+                migrated.ExportAuthorFirst == "Старый" && migrated.ExportAuthorLast == "Автор" && migrated.ExportAuthor.Length == 0,
+                $"{migrated.ExportAuthorFirst} / {migrated.ExportAuthorLast}");
+
+            // если перенос ещё не сделан, автор одной строкой уходит в nickname
+            var legacy = Path.Combine(root, "export-legacy.fb2");
+            Fb2Exporter.Export(legacy, chapters, new BookSettings { ExportAuthor = "Старый Автор" }, app);
+            Check("fb2: прежний одиночный автор остаётся в nickname",
+                File.ReadAllText(legacy).Contains("<nickname>Старый Автор</nickname>"));
+
+            // DOCX: тот же набор глав, тот же набор настроек книги
+            var docx = Path.Combine(root, "export.docx");
+            Check("docx: имя файла с расширением .docx", DocxExporter.SuggestedFileName("Тестовая книга") == "Тестовая книга.docx");
+            DocxExporter.Export(docx, chapters, book, app);
+            Check("docx: файл создан", File.Exists(docx));
+
+            var bytes = File.ReadAllBytes(docx);
+            Check("docx: файл начинается с сигнатуры zip", bytes.Length > 4 && bytes[0] == 0x50 && bytes[1] == 0x4B);
+
+            using var package = ZipFile.OpenRead(docx);
+            var parts = package.Entries.Select(entry => entry.FullName).ToList();
+            Check("docx: все части пакета на месте",
+                parts.Contains("[Content_Types].xml") && parts.Contains("_rels/.rels")
+                && parts.Contains("word/document.xml") && parts.Contains("word/_rels/document.xml.rels")
+                && parts.Contains("word/styles.xml") && parts.Contains("docProps/core.xml"),
+                string.Join(", ", parts));
+
+            string Part(string name)
+            {
+                var entry = package.GetEntry(name);
+                if (entry is null) return string.Empty;
+
+                using var stream = entry.Open();
+                using var reader = new StreamReader(stream, new UTF8Encoding(false));
+                return reader.ReadToEnd();
+            }
+
+            var main = Part("word/document.xml");
+            var styles = Part("word/styles.xml");
+            var core = Part("docProps/core.xml");
+
+            Check("docx: документ читается как XML", XDocument.Parse(main).Root?.Name.LocalName == "document", main.Length + " байт");
+            Check("docx: название книги стилем Title", main.Contains("<w:pStyle w:val=\"Title\"/>") && main.Contains("Тестовая книга"));
+            Check("docx: серия и номер книги", main.Contains("Тестовая серия, № 3"));
+            Check("docx: глава — заголовок Heading1", main.Contains("<w:pStyle w:val=\"Heading1\"/>"));
+            Check("docx: заголовок markdown — стиль Heading2", main.Contains("<w:pStyle w:val=\"Heading2\"/>") && main.Contains("Внутренний заголовок"));
+            Check("docx: жирный и курсив настоящие", main.Contains("<w:b/>") && main.Contains("<w:i/>"));
+            Check("docx: отступ абзаца из настроек", main.Contains("<w:ind w:firstLineChars=\"500\"/>"));
+            Check("docx: кегль редактора в стилях", styles.Contains("<w:sz w:val=\"34\"/>"));
+            Check("docx: стили названия и заголовков", styles.Contains("w:styleId=\"Title\"") && styles.Contains("w:styleId=\"Heading1\""));
+            Check("docx: метаданные книги",
+                core.Contains("<dc:creator>Автор Тестовый</dc:creator>")
+                && core.Contains("<dc:title>Тестовая книга</dc:title>")
+                && core.Contains("Тестовая серия, № 3")
+                && core.Contains("Краткое описание книги."));
         }
 
         // 6. разбивка на страницы

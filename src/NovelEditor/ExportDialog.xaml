@@ -2,8 +2,8 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="{DynamicResource Export.WindowTitle}"
-        Width="560" Height="470"
-        MinWidth="460" MinHeight="360"
+        Width="600" Height="560"
+        MinWidth="480" MinHeight="430"
         WindowStartupLocation="CenterOwner"
         Background="{StaticResource WindowBackgroundBrush}"
         Foreground="{StaticResource WindowForegroundBrush}"
@@ -20,10 +20,37 @@
                 <StackPanel>
                     <TextBlock x:Name="SummaryText" Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
 
-                    <DockPanel LastChildFill="True" Margin="0,0,0,6">
-                        <TextBlock Text="{DynamicResource Export.Author}" Style="{StaticResource LabelText}" DockPanel.Dock="Left"/>
-                        <TextBox x:Name="AuthorBox" Style="{StaticResource FieldBox}"/>
-                    </DockPanel>
+                    <Grid Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="10"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <DockPanel LastChildFill="True" Grid.Column="0">
+                            <TextBlock Text="{DynamicResource Export.AuthorFirst}" Style="{StaticResource LabelText}" DockPanel.Dock="Left"/>
+                            <TextBox x:Name="AuthorFirstBox" Style="{StaticResource FieldBox}"/>
+                        </DockPanel>
+                        <DockPanel LastChildFill="True" Grid.Column="2">
+                            <TextBlock Text="{DynamicResource Export.AuthorLast}" Style="{StaticResource LabelText}" DockPanel.Dock="Left"/>
+                            <TextBox x:Name="AuthorLastBox" Style="{StaticResource FieldBox}"/>
+                        </DockPanel>
+                    </Grid>
+
+                    <Grid Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="2*"/>
+                            <ColumnDefinition Width="10"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <DockPanel LastChildFill="True" Grid.Column="0">
+                            <TextBlock Text="{DynamicResource Export.Series}" Style="{StaticResource LabelText}" DockPanel.Dock="Left"/>
+                            <TextBox x:Name="SeriesBox" Style="{StaticResource FieldBox}"/>
+                        </DockPanel>
+                        <DockPanel LastChildFill="True" Grid.Column="2">
+                            <TextBlock Text="{DynamicResource Export.SeriesNumber}" Style="{StaticResource LabelText}" DockPanel.Dock="Left"/>
+                            <TextBox x:Name="SeriesNumberBox" Style="{StaticResource FieldBox}"/>
+                        </DockPanel>
+                    </Grid>
 
                     <DockPanel LastChildFill="True" Margin="0,0,0,6">
                         <TextBlock Text="{DynamicResource Export.BookTitle}" Style="{StaticResource LabelText}" DockPanel.Dock="Left"/>
@@ -44,12 +71,19 @@
             <Border Style="{StaticResource GroupBoxStyle}">
                 <StackPanel>
                     <TextBlock Text="{DynamicResource Export.Destination}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,6"/>
+
+                    <DockPanel LastChildFill="True" Margin="0,0,0,6">
+                        <TextBlock Text="{DynamicResource Export.Format}" Style="{StaticResource LabelText}" DockPanel.Dock="Left"/>
+                        <ComboBox x:Name="FormatCombo" SelectionChanged="OnFormatChanged"/>
+                    </DockPanel>
+
                     <DockPanel LastChildFill="True">
                         <Button x:Name="BrowseButton" DockPanel.Dock="Right" Style="{StaticResource FlatButton}"
                                 Content="{DynamicResource Export.Browse}" Margin="8,0,0,0" Click="OnBrowse"/>
                         <TextBox x:Name="PathBox" Style="{StaticResource FieldBox}"/>
                     </DockPanel>
-                    <TextBlock x:Name="PathHint" Style="{StaticResource HintText}" Margin="0,6,0,0"/>
+
+                    <TextBlock x:Name="PathHint" Style="{StaticResource HintText}" Margin="0,6,0,0" TextWrapping="Wrap"/>
                 </StackPanel>
             </Border>
         </StackPanel>

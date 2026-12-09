@@ -102,7 +102,12 @@ public partial class SettingsWindow : Window
         TemplateBox.Text = _book.ChapterTitleTemplate;
         TitleFromFirstLineCheck.IsChecked = _book.TitleFromFirstLine;
 
-        AuthorBox.Text = _book.ExportAuthor;
+        AuthorFirstBox.Text = _book.ExportAuthorFirst;
+        AuthorLastBox.Text = _book.ExportAuthorLast;
+        SeriesBox.Text = _book.ExportSequenceName;
+        SeriesNumberBox.Text = _book.ExportSequenceNumber > 0
+            ? _book.ExportSequenceNumber.ToString(CultureInfo.InvariantCulture)
+            : string.Empty;
         TitleBox.Text = _book.ExportTitle;
         AnnotationBox.Text = _book.ExportAnnotation;
         SelectGenre(_book.ExportGenre);
@@ -590,7 +595,13 @@ public partial class SettingsWindow : Window
         _settings.AutoReplaceEnabled = AutoReplaceCheck.IsChecked == true;
         _settings.AutoReplaceQuotes = AutoQuotesCheck.IsChecked == true;
 
-        _book.ExportAuthor = AuthorBox.Text.Trim();
+        _book.ExportAuthorFirst = AuthorFirstBox.Text.Trim();
+        _book.ExportAuthorLast = AuthorLastBox.Text.Trim();
+        _book.ExportAuthor = string.Empty;   // прежнего поля «автор одной строкой» больше нет
+        _book.ExportSequenceName = SeriesBox.Text.Trim();
+        _book.ExportSequenceNumber = int.TryParse(SeriesNumberBox.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) && number > 0
+            ? number
+            : 0;
         _book.ExportTitle = TitleBox.Text.Trim();
         _book.ExportAnnotation = AnnotationBox.Text;
         _book.ExportGenre = GenreCombo.SelectedItem is GenreOption option ? option.Code : "roman";

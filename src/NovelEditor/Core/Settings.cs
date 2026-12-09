@@ -93,11 +93,23 @@ public sealed class BookSettings
     /// <summary>Разрешить в plain text вставлять маркеры ** и * (по умолчанию да).</summary>
     public bool AllowMarkersInPlainText { get; set; } = true;
 
-    // Настройки экспорта FB2
-    public string ExportAuthor { get; set; } = string.Empty;
+    // Настройки экспорта (FB2 и DOCX)
+    public string ExportAuthorFirst { get; set; } = string.Empty;
+    public string ExportAuthorLast { get; set; } = string.Empty;
+
+    /// <summary>Серия (цикл), в которую входит книга, и номер книги в этой серии; 0 — номер не указан.</summary>
+    public string ExportSequenceName { get; set; } = string.Empty;
+    public int ExportSequenceNumber { get; set; }
+
     public string ExportTitle { get; set; } = string.Empty;
     public string ExportGenre { get; set; } = "roman";
     public string ExportAnnotation { get; set; } = string.Empty;
+
+    /// <summary>Id документа для FB2: один и тот же при повторном экспорте одной и той же книги.</summary>
+    public string ExportDocumentId { get; set; } = string.Empty;
+
+    /// <summary>Прежнее поле «автор одной строкой»: нужно, чтобы старые book.json не потеряли автора.</summary>
+    public string ExportAuthor { get; set; } = string.Empty;
 
     public BookSettings Clone()
     {
@@ -111,9 +123,25 @@ public sealed class BookSettings
             ? ChapterTemplate.DefaultTemplate
             : ChapterTitleTemplate.Trim();
         ExportAuthor ??= string.Empty;
+        ExportAuthorFirst ??= string.Empty;
+        ExportAuthorLast ??= string.Empty;
+        ExportSequenceName ??= string.Empty;
+        ExportSequenceNumber = Math.Max(0, ExportSequenceNumber);
+        ExportDocumentId ??= string.Empty;
         ExportTitle ??= string.Empty;
         ExportGenre = string.IsNullOrWhiteSpace(ExportGenre) ? "roman" : ExportGenre.Trim();
         ExportAnnotation ??= string.Empty;
+
+        // В старых книгах автор хранился одной строкой: переносим его в «имя» и «фамилию» ровно один раз.
+        if (ExportAuthorFirst.Length == 0 && ExportAuthorLast.Length == 0 && ExportAuthor.Trim().Length > 0)
+        {
+            var parts = ExportAuthor.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            ExportAuthorFirst = parts.Length > 1 ? parts[0] : string.Empty;
+            ExportAuthorLast = parts.Length > 1 ? string.Join(' ', parts.Skip(1)) : parts[0];
+            ExportAuthor = string.Empty;
+        }
+
+        if (string.IsNullOrWhiteSpace(ExportDocumentId)) ExportDocumentId = Guid.NewGuid().ToString("N");
     }
 }
 

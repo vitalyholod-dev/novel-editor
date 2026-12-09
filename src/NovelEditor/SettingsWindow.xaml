@@ -82,10 +82,36 @@
                     <Border Style="{StaticResource GroupBoxStyle}">
                         <StackPanel>
                             <TextBlock Text="{DynamicResource Settings.ExportGroup}" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,6"/>
-                            <DockPanel LastChildFill="True" Margin="0,0,0,6">
-                                <TextBlock Text="{DynamicResource Export.Author}" Style="{StaticResource LabelText}" DockPanel.Dock="Left"/>
-                                <TextBox x:Name="AuthorBox" Style="{StaticResource FieldBox}"/>
-                            </DockPanel>
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="10"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <DockPanel LastChildFill="True" Grid.Column="0">
+                                    <TextBlock Text="{DynamicResource Export.AuthorFirst}" Style="{StaticResource LabelText}" DockPanel.Dock="Left"/>
+                                    <TextBox x:Name="AuthorFirstBox" Style="{StaticResource FieldBox}"/>
+                                </DockPanel>
+                                <DockPanel LastChildFill="True" Grid.Column="2">
+                                    <TextBlock Text="{DynamicResource Export.AuthorLast}" Style="{StaticResource LabelText}" DockPanel.Dock="Left"/>
+                                    <TextBox x:Name="AuthorLastBox" Style="{StaticResource FieldBox}"/>
+                                </DockPanel>
+                            </Grid>
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="2*"/>
+                                    <ColumnDefinition Width="10"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <DockPanel LastChildFill="True" Grid.Column="0">
+                                    <TextBlock Text="{DynamicResource Export.Series}" Style="{StaticResource LabelText}" DockPanel.Dock="Left"/>
+                                    <TextBox x:Name="SeriesBox" Style="{StaticResource FieldBox}"/>
+                                </DockPanel>
+                                <DockPanel LastChildFill="True" Grid.Column="2">
+                                    <TextBlock Text="{DynamicResource Export.SeriesNumber}" Style="{StaticResource LabelText}" DockPanel.Dock="Left"/>
+                                    <TextBox x:Name="SeriesNumberBox" Style="{StaticResource FieldBox}"/>
+                                </DockPanel>
+                            </Grid>
                             <DockPanel LastChildFill="True" Margin="0,0,0,6">
                                 <TextBlock Text="{DynamicResource Export.BookTitle}" Style="{StaticResource LabelText}" DockPanel.Dock="Left"/>
                                 <TextBox x:Name="TitleBox" Style="{StaticResource FieldBox}"/>

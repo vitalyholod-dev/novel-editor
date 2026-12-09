@@ -228,6 +228,34 @@ public static class UiSelfTest
                 insert.TitleForTest == Loc.T("Insert.Heading", window.Chapters[0].Number, window.Chapters.Count)
                 && insert.HintForTest == Loc.T("Insert.Hint"),
                 insert.TitleForTest + " | " + insert.HintForTest);
+            export.SetFieldsForTest("Имя", "Фамилия", "Серия", "7");
+            export.ChooseFormatForTest(ExportFormatKind.Docx);
+            var exportDocx = export.BuildOptionsForTest();
+            Check("окно: окно экспорта отдаёт имя, фамилию, серию и номер",
+                exportDocx is not null
+                && exportDocx.AuthorFirst == "Имя" && exportDocx.AuthorLast == "Фамилия"
+                && exportDocx.SequenceName == "Серия" && exportDocx.SequenceNumber == 7,
+                exportDocx is null ? "null" : $"{exportDocx.AuthorFirst} {exportDocx.AuthorLast} | {exportDocx.SequenceName} {exportDocx.SequenceNumber}");
+            Check("окно: формат Word меняет подсказку и расширение файла",
+                export.FormatForTest == ExportFormatKind.Docx
+                && export.PathHintForTest == Loc.T("Export.FormatHintDocx")
+                && export.PathForTest.EndsWith(".docx", StringComparison.Ordinal),
+                Path.GetFileName(export.PathForTest) + " | " + Tail(export.PathHintForTest));
+            export.ChooseFormatForTest(ExportFormatKind.Fb2);
+            var exportFb2 = export.BuildOptionsForTest();
+            Check("окно: формат FB2 возвращает прежнее расширение и подсказку",
+                export.FormatForTest == ExportFormatKind.Fb2
+                && export.PathHintForTest == Loc.T("Export.FormatHint")
+                && exportFb2 is not null && exportFb2.OutputPath.EndsWith(".fb2", StringComparison.Ordinal),
+                Path.GetFileName(export.PathForTest) + " | " + Tail(export.PathHintForTest));
+            export.SeriesNumberBoxForTest = "abc";
+            Check("окно: нецелый номер серии не даёт экспортовать", export.BuildOptionsForTest() is null);
+            export.SeriesNumberBoxForTest = "3";
+            Check("окно: в списке ровно два формата",
+                export.FormatItemsForTest.Count == 2
+                && export.FormatItemsForTest[0] == Loc.T("Export.FormatFb2")
+                && export.FormatItemsForTest[1] == Loc.T("Export.FormatDocx"),
+                string.Join(" | ", export.FormatItemsForTest));
             GC.KeepAlive(list);
             GC.KeepAlive(export);
             GC.KeepAlive(settings);

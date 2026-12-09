@@ -1,7 +1,8 @@
 # NovelEditor — a text editor for a writer
 
 A WPF application (.NET 8) for drafting and finishing a book: a fullscreen mode for
-focus, autosave, chapters with automatic numbering, and export to FB2.
+focus, autosave, chapters with automatic numbering, and export to FB2 or to a Word document
+(`.docx`).
 
 The interface is available in **English (default)**, **Ukrainian** and **Russian**, and
 the language also decides the default chapter title template: `Chapter XXX`,
@@ -199,11 +200,25 @@ numbers ("page 3 of 7 · 24 lines on the page") sit in the common status line; m
 pages is `Ctrl+Up` / `Ctrl+Down` or the ◀ ▶ buttons; in the normal mode the same keys scroll
 the column.
 
-**Export to FB2:** author, title, genre, annotation and the result file are in the export
-dialog. Chapter titles become `<section>` elements, `##` headings and deeper ones become
-nested `<section>` elements, `**…**` → `<strong>`, `*…*` → `<emphasis>`. The book is
-assembled in the chapter order stored in `.novel-editor\book.json`. Author, title and
-annotation fields are not translated — the text of the book is yours.
+**Export** (one dialog, `Ctrl+E`): choose the format — FB2 or a Word document (`.docx`) — and
+fill in the author (given name and family name in two separate fields), the series and the
+number of the book in it, the title, the genre and the annotation. The file name is suggested
+from the title, and switching the format changes its extension.
+
+In FB2 chapter titles become `<section>` elements, `##` headings and deeper ones become nested
+`<section>` elements, `**…**` → `<strong>`, `*…*` → `<emphasis>`, the author goes to
+`<first-name>` and `<last-name>`, and the series to `<sequence name="…" number="…">` inside the
+description of the book. The genre is used by FB2 only.
+
+A `.docx` is assembled by the program itself, with no extra packages: chapter titles and `#`
+headings become the real Word styles `Heading1`…`Heading6` in the same six sizes as in the
+editor, the title and the series become `Title` and `Subtitle`, `**…**` and `*…*` become real
+bold and italic, paragraphs get the same first-line indent as in the editor, the font and its
+size are the ones from the settings, and the author, the title, the series and the annotation
+also go into the properties of the file.
+
+The book is assembled in the chapter order stored in `.novel-editor\book.json`. Author, title
+and annotation fields are not translated — the text of the book is yours.
 
 **Hotkeys** are configurable in the settings dialog (pick a row, press the combination),
 with conflict checking; the "Reset" button restores the defaults.
@@ -218,7 +233,7 @@ with conflict checking; the "Reset" button restores the defaults.
 | chapter list | `Ctrl+G` |
 | save | `Ctrl+S` |
 | settings | `Ctrl+,` |
-| export to FB2 | `Ctrl+E` |
+| export (FB2 or Word) | `Ctrl+E` |
 | fullscreen / leave it | `F11` / `Esc` |
 | paginated mode | `Ctrl+Alt+P` |
 | page back / forward | `Ctrl+Up` / `Ctrl+Down` |
@@ -261,7 +276,7 @@ The lower groups of the settings (saving, paginated mode, hotkeys) are in
 ## Checks
 
 ```powershell
-# core: plain and Markdown stores, canonical names and file rebuilding, FB2 export,
+# core: plain and Markdown stores, canonical names and file rebuilding, FB2 and docx export,
 # HTML for the clipboard, character auto-replacement rules, page breaking, the saved
 # position, how markup is drawn in the editor, the translation files
 src\NovelEditor\bin\Debug\net8.0-windows\NovelEditor.exe --selftest .selftest
@@ -335,9 +350,13 @@ unchanged, and the check box in the settings dialog storing the setting.
   instead of `—` therefore becomes a list in the copied HTML.
 - The HTML put into the clipboard is a simple fragment: `<p>`, `<h1>`…`<h6>`, `<ul>`, `<ol>`,
   `<li>`, `<strong>`, `<em>`, without styles or classes.
-- Lists are recognized for the clipboard HTML of a Markdown book. In FB2 a list line is
-  exported as an ordinary paragraph.
-- FB2 contains text and styling only, no images.
+- Lists are recognized for the clipboard HTML of a Markdown book. In FB2 and in a `.docx` a list
+  line is exported as an ordinary paragraph.
+- FB2 and `.docx` contain text and styling only, no images.
+- The `.docx` is written by hand: only the title, the series, the headings, the paragraph indent,
+  bold and italic and the four properties (author, title, series, annotation) are in it. Everything
+  else Word fills in with its own defaults — there is no table of contents, no headers or footers
+  and no page numbers. Chapters follow one another without a forced page break.
 - Paginated mode is for reading and editing on screen; printing on paper is not provided —
   the page is the size of the typing column, not a paper format.
 - Auto-replacement touches only the paragraph that holds the cursor at the moment you type or

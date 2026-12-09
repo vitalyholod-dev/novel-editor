@@ -4,15 +4,6 @@ using System.Xml.Linq;
 
 namespace NovelEditor.Core;
 
-public sealed class Fb2ExportOptions
-{
-    public string Author { get; set; } = string.Empty;
-    public string Title { get; set; } = string.Empty;
-    public string Genre { get; set; } = "roman";
-    public string Annotation { get; set; } = string.Empty;
-    public string OutputPath { get; set; } = string.Empty;
-}
-
 public static class Fb2Genres
 {
     private static readonly string[] Codes =
@@ -43,35 +34,22 @@ public static class Fb2Exporter
     private static readonly XNamespace Fb2 = "http://www.gribuser.ru/xml/fictionbook/2.0";
     private static readonly XNamespace Xlink = "http://www.w3.org/1999/xlink";
 
-    public static string SuggestedFileName(string title)
-    {
-        var baseName = string.IsNullOrWhiteSpace(title) ? "book" : title.Trim();
-        foreach (var invalid in Path.GetInvalidFileNameChars())
-        {
-            baseName = baseName.Replace(invalid, '-');
-        }
-
-        baseName = baseName.Trim();
-        if (baseName.Length > 80) baseName = baseName.Substring(0, 80).Trim();
-        if (string.IsNullOrWhiteSpace(baseName)) baseName = "book";
-        return baseName + ".fb2";
-    }
+    public static string SuggestedFileName(string title) => ExportNames.BaseName(title) + ".fb2";
 
     public static XDocument Build(IReadOnlyList<Chapter> chapters, BookSettings book, AppSettings app)
     {
         var template = new ChapterTemplate(book.ChapterTitleTemplate);
         bool parseMarkers = book.TextFormat == TextFormatKind.Markdown || book.AllowMarkersInPlainText;
 
-        var bookInfo = new XElement(Fb2 + "book-info");
-        bookInfo.Add(new XElement(Fb2 + "book-title", NonEmpty(book.ExportTitle, Loc.T("Export.Untitled"))));
+        // Как расположено в схеме FB2 2.0: description > title-info (жанр, автор, название,
+        // аннотация, дата, язык, серия) и document-info (кем и когда собран этот файл).
+        var titleInfo = new XElement(Fb2 + "title-info");
+        titleInfo.Add(new XElement(Fb2 + "genre", string.IsNullOrWhiteSpace(book.ExportGenre) ? "roman" : book.ExportGenre.Trim()));
 
-        if (!string.IsNullOrWhiteSpace(book.ExportAuthor))
-        {
-            bookInfo.Add(new XElement(Fb2 + "author", new XElement(Fb2 + "nickname", book.ExportAuthor.Trim())));
-        }
+        var author = AuthorElement(book);
+        if (author is not null) titleInfo.Add(author);
 
-        bookInfo.Add(new XElement(Fb2 + "genre", string.IsNullOrWhiteSpace(book.ExportGenre) ? "roman" : book.ExportGenre.Trim()));
-        bookInfo.Add(new XElement(Fb2 + "date", DateTime.Now.Year.ToString(CultureInfo.InvariantCulture)));
+        titleInfo.Add(new XElement(Fb2 + "book-title", NonEmpty(book.ExportTitle, Loc.T("Export.Untitled"))));
 
         if (!string.IsNullOrWhiteSpace(book.ExportAnnotation))
         {
@@ -82,8 +60,31 @@ public static class Fb2Exporter
                 annotation.Add(Paragraph(line, parseMarkers));
             }
 
-            bookInfo.Add(annotation);
+            titleInfo.Add(annotation);
         }
+
+        titleInfo.Add(new XElement(Fb2 + "date", DateTime.Now.Year.ToString(CultureInfo.InvariantCulture)));
+        titleInfo.Add(new XElement(Fb2 + "lang", NonEmpty(app.Language, Loc.DefaultLanguageCode)));
+
+        // По схеме <sequence> идёт после lang: name обязателен, number — номер книги в серии.
+        var sequenceName = (book.ExportSequenceName ?? string.Empty).Trim();
+        if (sequenceName.Length > 0)
+        {
+            var sequence = new XElement(Fb2 + "sequence", new XAttribute("name", sequenceName));
+            if (book.ExportSequenceNumber > 0)
+            {
+                sequence.Add(new XAttribute("number", book.ExportSequenceNumber.ToString(CultureInfo.InvariantCulture)));
+            }
+
+            titleInfo.Add(sequence);
+        }
+
+        var documentInfo = new XElement(Fb2 + "document-info");
+        documentInfo.Add(AuthorElement(book) ?? new XElement(Fb2 + "author", new XElement(Fb2 + "nickname", ProgramName)));
+        documentInfo.Add(new XElement(Fb2 + "program-used", ProgramName));
+        documentInfo.Add(new XElement(Fb2 + "date", DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
+        documentInfo.Add(new XElement(Fb2 + "id", DocumentId(book)));
+        documentInfo.Add(new XElement(Fb2 + "version", "1.0"));
 
         var body = new XElement(Fb2 + "body");
         int index = 0;
@@ -108,7 +109,7 @@ public static class Fb2Exporter
             new XElement(Fb2 + "FictionBook",
                 new XAttribute(XNamespace.Xmlns + "l", Xlink.NamespaceName),
                 new XElement(Fb2 + "stylesheet", new XAttribute("id", "stylesheet")),
-                bookInfo,
+                new XElement(Fb2 + "description", titleInfo, documentInfo),
                 body,
                 BuildStyles(app)));
 
@@ -126,6 +127,34 @@ public static class Fb2Exporter
         if (File.Exists(path)) File.Replace(temp, path, null);
         else File.Move(temp, path);
     }
+
+    private const string ProgramName = "Novel Editor";
+
+    /// <summary>
+    /// Автор по схеме FB2: либо «first-name + last-name», либо одна строка в «nickname» —
+    /// так попадают книги, где автор был записан одной строкой или заполнено только одно поле.
+    /// </summary>
+    private static XElement? AuthorElement(BookSettings book)
+    {
+        var first = (book.ExportAuthorFirst ?? string.Empty).Trim();
+        var last = (book.ExportAuthorLast ?? string.Empty).Trim();
+
+        if (first.Length > 0 && last.Length > 0)
+        {
+            return new XElement(Fb2 + "author",
+                new XElement(Fb2 + "first-name", first),
+                new XElement(Fb2 + "last-name", last));
+        }
+
+        var single = first.Length > 0
+            ? first
+            : (last.Length > 0 ? last : (book.ExportAuthor ?? string.Empty).Trim());
+
+        return single.Length > 0 ? new XElement(Fb2 + "author", new XElement(Fb2 + "nickname", single)) : null;
+    }
+
+    private static string DocumentId(BookSettings book) =>
+        string.IsNullOrWhiteSpace(book.ExportDocumentId) ? Guid.NewGuid().ToString("N") : book.ExportDocumentId.Trim();
 
     private static XElement BuildStyles(AppSettings app)
     {

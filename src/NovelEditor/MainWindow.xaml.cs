@@ -2091,7 +2091,11 @@ public partial class MainWindow : Window
         if (window.ShowDialog() == true && window.Result is not null)
         {
             var options = window.Result;
-            _book.ExportAuthor = options.Author;
+            _book.ExportAuthorFirst = options.AuthorFirst;
+            _book.ExportAuthorLast = options.AuthorLast;
+            _book.ExportAuthor = string.Empty;   // прежнего поля «автор одной строкой» больше нет
+            _book.ExportSequenceName = options.SequenceName;
+            _book.ExportSequenceNumber = options.SequenceNumber;
             _book.ExportTitle = options.Title;
             _book.ExportGenre = options.Genre;
             _book.ExportAnnotation = options.Annotation;
@@ -2099,7 +2103,8 @@ public partial class MainWindow : Window
 
             try
             {
-                Fb2Exporter.Export(options.OutputPath, _chapters, _book, _settings);
+                if (options.Format == ExportFormatKind.Docx) DocxExporter.Export(options.OutputPath, _chapters, _book, _settings);
+                else Fb2Exporter.Export(options.OutputPath, _chapters, _book, _settings);
                 UpdateSaveState(Loc.T("Status.Done", Path.GetFileName(options.OutputPath)));
             }
             catch (Exception error)
